@@ -30,6 +30,7 @@ class ContactHistoryController extends Controller
         $query = ContactHistory::query()
             ->with([
                 'subLeader:id,name',
+                'inputBy:id,name',
                 'leader:id,name',
             ])
             ->orderByDesc('archive_period')

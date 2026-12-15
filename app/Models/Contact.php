@@ -3,9 +3,10 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Model;
 
 #[Fillable([
     'contact_name',
@@ -35,6 +36,20 @@ class Contact extends Model
     public static function activePeriodKey(): string
     {
         return now()->format('Y-m');
+    }
+
+    public function scopeActiveToplokerTeam(Builder $query, User $user): Builder
+    {
+        return $query->where('contacts.period_key', self::activePeriodKey())
+            ->when(
+                $user->team_id,
+                fn (Builder $query) => $query->where('contacts.team_id', $user->team_id),
+                fn (Builder $query) => $query->whereRaw('1 = 0')
+            )
+            ->where(function (Builder $query): void {
+                $query->where('contacts.marketing_channel', User::MARKETING_CHANNEL_TOPLOKER)
+                    ->orWhereNull('contacts.marketing_channel');
+            });
     }
 
     /**
@@ -102,7 +117,7 @@ class Contact extends Model
     public function applyStatus(User $user, string $status): void
     {
         $this->update([
-            'status'           => $status,
+            'status' => $status,
             'status_updated_by' => $user->id,
             'status_updated_at' => now(),
         ]);
@@ -111,9 +126,9 @@ class Contact extends Model
     protected function casts(): array
     {
         return [
-            'contacted_at'     => 'datetime',
+            'contacted_at' => 'datetime',
             'status_updated_at' => 'datetime',
-            'is_contacted'     => 'boolean',
+            'is_contacted' => 'boolean',
         ];
     }
 
@@ -124,11 +139,11 @@ class Contact extends Model
     public function setIsContacted(User $user, bool $isContacted): void
     {
         $this->update([
-            'is_contacted'          => $isContacted,
-            'status'                => $isContacted ? self::STATUS_CONTACTED : self::STATUS_UNCONTACTED,
-            'status_updated_by'     => $user->id,
-            'status_updated_at'     => now(),
-            'contacted_at'          => $isContacted ? now() : null,
+            'is_contacted' => $isContacted,
+            'status' => $isContacted ? self::STATUS_CONTACTED : self::STATUS_UNCONTACTED,
+            'status_updated_by' => $user->id,
+            'status_updated_at' => now(),
+            'contacted_at' => $isContacted ? now() : null,
             'contacted_by_leader_id' => $isContacted ? $user->id : null,
         ]);
 
@@ -190,12 +205,10 @@ class Contact extends Model
         return $this->belongsTo(User::class, 'sub_leader_id');
     }
 
-
     public function leader(): BelongsTo
     {
         return $this->belongsTo(User::class, 'leader_id');
     }
-
 
     public function team(): BelongsTo
     {

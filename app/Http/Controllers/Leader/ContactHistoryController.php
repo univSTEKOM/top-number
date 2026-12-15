@@ -30,7 +30,7 @@ class ContactHistoryController extends Controller
         $perPage = (int) ($validated['per_page'] ?? 20);
 
         $query = ContactHistory::query()
-            ->with(['subLeader:id,name'])
+            ->with(['subLeader:id,name', 'inputBy:id,name'])
             ->orderByDesc('archive_period')
             ->orderByDesc('id');
 

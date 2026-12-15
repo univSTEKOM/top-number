@@ -247,7 +247,7 @@
                         <thead>
                             <tr>
                                 <th>Marketing Utama</th>
-                                <th>Asisten Marketing</th>
+                                <th>Input Oleh</th>
                                 <th>Nama Kontak</th>
                                 <th>Nomor</th>
                                 <th>Status</th>
@@ -259,13 +259,7 @@
                                 <tr>
                                     <td>{{ $contact->leader?->name ?? '-' }}</td>
                                     <td>
-                                        @if ($contact->subLeader)
-                                            {{ $contact->subLeader->name }}
-                                        @elseif ($contact->inputBy && $contact->inputBy->role === \App\Models\User::ROLE_SUPERADMIN)
-                                            {{ $contact->inputBy->name }}
-                                        @else
-                                            -
-                                        @endif
+                                        {{ $contact->inputBy?->name ?? $contact->subLeader?->name ?? '-' }}
                                     </td>
                                     <td>{{ $contact->contact_name ?? '-' }}</td>
                                     <td class="font-medium">{{ $contact->phone }}</td>

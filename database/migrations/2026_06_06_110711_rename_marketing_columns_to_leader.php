@@ -19,23 +19,29 @@ return new class extends Migration
         });
 
         // 2. Rename columns in `contacts`
+        // Rename the longer column name first: SQLite's blueprint state replaces
+        // matching substrings in foreign keys when main_marketing_id is renamed.
+        Schema::table('contacts', function (Blueprint $table) {
+            if (Schema::hasColumn('contacts', 'contacted_by_main_marketing_id') && !Schema::hasColumn('contacts', 'contacted_by_leader_id')) {
+                $table->dropForeign(['contacted_by_main_marketing_id']);
+                $table->renameColumn('contacted_by_main_marketing_id', 'contacted_by_leader_id');
+                $table->foreign('contacted_by_leader_id')->references('id')->on('users')->nullOnDelete();
+            }
+        });
+
         Schema::table('contacts', function (Blueprint $table) {
             if (Schema::hasColumn('contacts', 'assistant_marketing_id') && !Schema::hasColumn('contacts', 'sub_leader_id')) {
                 $table->dropForeign(['assistant_marketing_id']);
                 $table->renameColumn('assistant_marketing_id', 'sub_leader_id');
                 $table->foreign('sub_leader_id')->references('id')->on('users')->nullOnDelete();
             }
+        });
 
+        Schema::table('contacts', function (Blueprint $table) {
             if (Schema::hasColumn('contacts', 'main_marketing_id') && !Schema::hasColumn('contacts', 'leader_id')) {
                 $table->dropForeign(['main_marketing_id']);
                 $table->renameColumn('main_marketing_id', 'leader_id');
                 $table->foreign('leader_id')->references('id')->on('users')->nullOnDelete();
-            }
-
-            if (Schema::hasColumn('contacts', 'contacted_by_main_marketing_id') && !Schema::hasColumn('contacts', 'contacted_by_leader_id')) {
-                $table->dropForeign(['contacted_by_main_marketing_id']);
-                $table->renameColumn('contacted_by_main_marketing_id', 'contacted_by_leader_id');
-                $table->foreign('contacted_by_leader_id')->references('id')->on('users')->nullOnDelete();
             }
         });
 
@@ -55,22 +61,26 @@ return new class extends Migration
         });
 
         Schema::table('contacts', function (Blueprint $table) {
+            if (Schema::hasColumn('contacts', 'contacted_by_leader_id')) {
+                $table->dropForeign(['contacted_by_leader_id']);
+                $table->renameColumn('contacted_by_leader_id', 'contacted_by_main_marketing_id');
+                $table->foreign('contacted_by_main_marketing_id')->references('id')->on('users')->nullOnDelete();
+            }
+        });
+
+        Schema::table('contacts', function (Blueprint $table) {
             if (Schema::hasColumn('contacts', 'sub_leader_id')) {
                 $table->dropForeign(['sub_leader_id']);
                 $table->renameColumn('sub_leader_id', 'assistant_marketing_id');
                 $table->foreign('assistant_marketing_id')->references('id')->on('users')->nullOnDelete();
             }
+        });
 
+        Schema::table('contacts', function (Blueprint $table) {
             if (Schema::hasColumn('contacts', 'leader_id')) {
                 $table->dropForeign(['leader_id']);
                 $table->renameColumn('leader_id', 'main_marketing_id');
                 $table->foreign('main_marketing_id')->references('id')->on('users')->nullOnDelete();
-            }
-
-            if (Schema::hasColumn('contacts', 'contacted_by_leader_id')) {
-                $table->dropForeign(['contacted_by_leader_id']);
-                $table->renameColumn('contacted_by_leader_id', 'contacted_by_main_marketing_id');
-                $table->foreign('contacted_by_main_marketing_id')->references('id')->on('users')->nullOnDelete();
             }
         });
 

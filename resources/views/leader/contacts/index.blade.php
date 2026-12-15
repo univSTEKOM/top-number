@@ -204,13 +204,7 @@
                                     <td>{{ $contact->city ?? '-' }}</td>
                                     @endif
                                     <td>
-                                        @if ($contact->subLeader)
-                                            {{ $contact->subLeader->name }}
-                                        @elseif ($contact->inputBy && $contact->inputBy->role === \App\Models\User::ROLE_SUPERADMIN)
-                                            {{ $contact->inputBy->name }}
-                                        @else
-                                            -
-                                        @endif
+                                        {{ $contact->inputBy?->name ?? $contact->subLeader?->name ?? '-' }}
                                     </td>
                                     <td>
                                         <span class="contact-status-label">{{ $statusLabelText }}</span>

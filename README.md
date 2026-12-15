@@ -355,12 +355,18 @@ php artisan contacts:archive-monthly --period=2026-06
 
 Fitur ini diperuntukkan khusus bagi **Marketing Utama Toploker** untuk saling mendistribusikan nomor prospek yang belum dihubungi:
 
-- **Syarat Pengajuan**: Marketing Utama hanya dapat membuat permintaan nomor baru jika seluruh nomor tim miliknya sudah berstatus `is_contacted = true`.
+- **Syarat Pengajuan**: Marketing Utama hanya dapat membuat permintaan nomor baru jika seluruh nomor Toploker pada periode aktif milik timnya sudah ditangani. Pemohon memilih **tim sumber nomor**, bukan leader tertentu. Tim tujuan harus berbeda dan memiliki setidaknya satu Marketing Utama Toploker.
 - **Batas Permintaan**: Maksimal sejumlah target harian leader (`User::TARGET_LEADER` = 300 nomor).
 - **Proses Persetujuan (`approve`)**:
-  1. Sistem memverifikasi ketersediaan nomor belum dihubungi pada penerima request.
-  2. Dalam sebuah database transaction, kepemilikan kontak (`leader_id`) dialihkan ke pemohon request.
-  3. Status request diubah menjadi `approved` dan aktivitas dicatat pada tabel `number_request_logs`.
+  1. Saat pengajuan, sistem menyimpan pengguna pemohon, tim asalnya (`requester_team_id`) dari akun yang login, serta tim penerima request/sumber nomor (`recipient_team_id`) yang dipilih. Request baru tidak menunjuk `recipient_id`.
+  2. **Semua Marketing Utama Toploker yang saat ini berada di tim penerima request** dapat menyetujui atau menolak request berstatus `pending`. Backend memeriksa ulang keanggotaan tim setelah mengunci data. Pemohon harus tetap menjadi leader Toploker pada tim asal yang tercatat saat approval. Leader tim lain tidak dapat memproses request.
+  3. Sistem mengambil nomor belum dihubungi pada periode aktif, channel Toploker (termasuk nilai channel lama `NULL`), dan tim sumber yang tercatat pada request. Kontak tim lain tidak dapat digunakan meskipun `leader_id` lama menunjuk penerima request.
+  4. Penguncian request, pengguna, dan kontak, transfer `team_id` dan `leader_id`, pengosongan `sub_leader_id`, perubahan status, serta log persetujuan dilakukan dalam satu database transaction. Pengguna yang menanggapi disimpan pada `responded_by_id`. Log memuat nama pemohon, tim asal, tim sumber nomor, jumlah nomor, dan nama pemberi persetujuan.
+  5. Penolakan juga mengunci dan memeriksa ulang status request dalam transaksi agar tidak menimpa persetujuan yang telah selesai.
+- **Riwayat dan Akses Tim**: Semua leader Toploker pada kedua tim dapat melihat permintaan masuk/keluar timnya. Contoh riwayat: “Permintaan Dina dari tim JJ kepada tim JB disetujui oleh Bima.” Jumlah request masuk yang menunggu tanggapan dihitung dari seluruh halaman. Leader yang pindah keluar dari tim sumber kehilangan hak approval; leader baru di tim tersebut dapat menanggapi.
+- **Penginput Asli**: Transfer mempertahankan `input_by`. Jika data lama belum memiliki `input_by`, nilainya diambil dari `sub_leader_id` sebelum relasi asisten dikosongkan. Kolom “Input Oleh” pada daftar kontak, CSV, dan arsip menampilkan penginput asli tanpa membatasi role, sehingga namanya tetap tampil setelah nomor pindah tim.
+- **Migrasi Otorisasi Tim**: Jalankan `php artisan migrate` untuk menambahkan catatan kedua tim dan `responded_by_id`, serta menjadikan `recipient_id` nullable dengan `ON DELETE SET NULL`. Request lama yang sudah memiliki catatan kedua tim dapat diproses oleh leader tim tujuan tanpa bergantung pada leader penerima lama. Request tanpa catatan tim harus dibuat ulang; tim historis tidak ditebak. Rollback migrasi alur antar tim ditolak selama ada request dengan `recipient_id = NULL`, agar tidak mengarang penerima leader untuk request antar tim.
+- **Isolasi Pengujian**: `phpunit.xml` menggunakan jalur cache konfigurasi khusus pengujian serta memaksa koneksi SQLite `:memory:`. `Tests\TestCase` menolak konfigurasi database persisten sebelum `RefreshDatabase` dijalankan.
 - **Akses Channel Khusus**: Dinonaktifkan untuk channel *Topmatch* dan *Kerja Malam* (`HTTP 403`).
 
 ---
@@ -457,11 +463,14 @@ Menyimpan salinan snapshot baris dari tabel `contacts` yang telah diarsipkan, di
 |---|---|---|
 | `id` | `BIGINT UNSIGNED AUTO_INCREMENT` | Primary Key |
 | `requester_id` | `BIGINT UNSIGNED` | FK ke `users.id` pemohon |
-| `recipient_id` | `BIGINT UNSIGNED` | FK ke `users.id` penerima permohonan |
+| `recipient_id` | `BIGINT UNSIGNED NULL` | Penerima leader pada request lama saja; request antar tim baru menyimpan `NULL`, `ON DELETE SET NULL` |
+| `requester_team_id` | `BIGINT UNSIGNED NULL` | FK ke `teams.id`, tim pemohon saat pengajuan; `NULL` untuk request lama atau tim yang dihapus |
+| `recipient_team_id` | `BIGINT UNSIGNED NULL` | FK ke `teams.id`, tim sumber nomor saat pengajuan; `NULL` untuk request lama atau tim yang dihapus |
 | `amount` | `INT UNSIGNED` | Jumlah nomor yang diminta |
 | `message` | `TEXT NULL` | Catatan/alasan pengajuan |
 | `status` | `VARCHAR(255)` | `'pending'`, `'approved'`, `'rejected'` |
 | `response_message` | `TEXT NULL` | Pesan balasan persetujuan/penolakan |
+| `responded_by_id` | `BIGINT UNSIGNED NULL` | FK ke `users.id`, leader tim sumber yang benar-benar menyetujui/menolak |
 | `responded_at` | `TIMESTAMP NULL` | Waktu tanggapan diberikan |
 | `created_at`, `updated_at` | `TIMESTAMP` | Timestamp permohonan |
 

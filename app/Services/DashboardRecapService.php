@@ -72,12 +72,7 @@ class DashboardRecapService
         }
 
         // --- Toploker (existing behaviour) ---
-        $teamContacts = $this->getAllContactsQuery()
-            ->when(
-                $user->team_id,
-                fn ($query) => $query->where('team_id', $user->team_id),
-                fn ($query) => $query->whereRaw('1 = 0')
-            );
+        $teamContacts = Contact::query()->activeToplokerTeam($user);
 
         $contacts = (clone $teamContacts)->count();
         $contacted = (clone $teamContacts)->where('is_contacted', true)->count();

@@ -240,7 +240,7 @@
                                     <th class="pb-3 pr-4">Nama</th>
                                     <th class="pb-3 pr-4">Nomor</th>
                                     <th class="pb-3 pr-4">Marketing Utama</th>
-                                    <th class="pb-3 pr-4">Asisten Marketing</th>
+                                    <th class="pb-3 pr-4">Input Oleh</th>
                                     <th class="pb-3 pr-4">Status</th>
                                     <th class="pb-3 pr-4">Periode Arsip</th>
                                     <th class="pb-3">Diarsipkan</th>
@@ -264,7 +264,7 @@
                                             {{ $history->leader?->name ?? '—' }}
                                         </td>
                                         <td class="py-3 pr-4 text-slate-700">
-                                            {{ $history->subLeader?->name ?? '—' }}
+                                            {{ $history->inputBy?->name ?? $history->subLeader?->name ?? '—' }}
                                         </td>
                                         <td class="py-3 pr-4">
                                             @if ($history->is_contacted)

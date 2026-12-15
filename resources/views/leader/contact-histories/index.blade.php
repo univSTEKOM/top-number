@@ -223,7 +223,7 @@
                                     <th class="pb-3 pr-4">Nama</th>
                                     <th class="pb-3 pr-4">Nomor</th>
                                     @if ($isToploker)
-                                        <th class="pb-3 pr-4">Asisten Marketing</th>
+                                        <th class="pb-3 pr-4">Input Oleh</th>
                                     @endif
                                     <th class="pb-3 pr-4">Status</th>
                                     <th class="pb-3 pr-4">Periode Arsip</th>
@@ -245,7 +245,7 @@
                                         </td>
                                         @if ($isToploker)
                                             <td class="py-3 pr-4 text-slate-700">
-                                                {{ $history->subLeader?->name ?? '—' }}
+                                                {{ $history->inputBy?->name ?? $history->subLeader?->name ?? '—' }}
                                             </td>
                                         @endif
                                         <td class="py-3 pr-4">

@@ -7,11 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['requester_id', 'recipient_id', 'amount', 'message', 'status', 'response_message', 'responded_at'])]
+#[Fillable(['requester_id', 'recipient_id', 'requester_team_id', 'recipient_team_id', 'amount', 'message', 'status', 'response_message', 'responded_at', 'responded_by_id'])]
 class NumberRequest extends Model
 {
     public const STATUS_PENDING = 'pending';
+
     public const STATUS_APPROVED = 'approved';
+
     public const STATUS_REJECTED = 'rejected';
 
     protected function casts(): array
@@ -29,6 +31,34 @@ class NumberRequest extends Model
     public function recipient(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recipient_id');
+    }
+
+    public function requesterTeam(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'requester_team_id');
+    }
+
+    public function recipientTeam(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'recipient_team_id');
+    }
+
+    public function respondedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'responded_by_id');
+    }
+
+    public function canRespond(User $user): bool
+    {
+        return $this->isPending()
+            && $user->isLeader()
+            && $user->isToploker()
+            && $user->team_id
+            && $this->requester_team_id
+            && $this->recipient_team_id
+            && (int) $user->team_id === (int) $this->recipient_team_id
+            && (int) $this->requester_team_id !== (int) $this->recipient_team_id
+            && (int) $user->id !== (int) $this->requester_id;
     }
 
     public function logs(): HasMany

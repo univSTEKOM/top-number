@@ -153,12 +153,12 @@ class ContactController extends Controller
             $handle = fopen('php://output', 'w');
             $includeCity = ! $user->isSpecialChannel() || $user->isTopmatch();
             $header = $includeCity
-                ? ['Nama Perusahaan', 'Nomor', 'Kota', 'Asisten Marketing', 'Status', 'Tanggal Input']
-                : [$user->isTopmatch() ? 'Nama Perusahaan' : 'Nama Kontak', 'Nomor', 'Asisten Marketing', 'Status', 'Tanggal Input'];
+                ? ['Nama Perusahaan', 'Nomor', 'Kota', 'Input Oleh', 'Status', 'Tanggal Input']
+                : [$user->isTopmatch() ? 'Nama Perusahaan' : 'Nama Kontak', 'Nomor', 'Input Oleh', 'Status', 'Tanggal Input'];
             fputcsv($handle, $header);
 
             $contactsQuery = $this->scopedContacts($user)
-                ->with('subLeader:id,name')
+                ->with(['subLeader:id,name', 'inputBy:id,name'])
                 ->orderByDesc('created_at');
 
             ContactFilter::applyDateFilter($contactsQuery, $filters);
@@ -185,7 +185,7 @@ class ContactController extends Controller
                     if ($includeCity) {
                         $row[] = $contact->city ?? '-';
                     }
-                    array_push($row, $contact->subLeader?->name ?? '-', $statusLabel, $contact->created_at->format('Y-m-d H:i:s'));
+                    array_push($row, $contact->inputBy?->name ?? $contact->subLeader?->name ?? '-', $statusLabel, $contact->created_at->format('Y-m-d H:i:s'));
 
                     fputcsv($handle, $row);
                 }
@@ -290,25 +290,14 @@ class ContactController extends Controller
 
     private function applyLeaderContactScope(Builder $query, User $user): void
     {
-        // Only show contacts from the current active month
-        $query->where('contacts.period_key', Contact::activePeriodKey());
-
         if ($user->isToploker()) {
-            // Toploker: see contacts scoped to their team
-            if (! $user->team_id) {
-                $query->whereRaw('1 = 0');
-
-                return;
-            }
-
-            $query->where('contacts.team_id', $user->team_id)
-                ->where(function ($q) {
-                    $q->where('contacts.marketing_channel', User::MARKETING_CHANNEL_TOPLOKER)
-                        ->orWhereNull('contacts.marketing_channel');
-                });
+            $query->activeToplokerTeam($user);
 
             return;
         }
+
+        // Only show contacts from the current active month
+        $query->where('contacts.period_key', Contact::activePeriodKey());
 
         if ($user->isTopmatch()) {
             // Topmatch: see contacts for Topmatch channel OR any contacts input by sub-leaders (including Toploker)
