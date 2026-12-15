@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable([
     'contact_name',
@@ -53,41 +55,44 @@ class Contact extends Model
     }
 
     /**
-     * ISO-8601 week key (e.g. "2026-W30") used to scope duplicate-number
-     * checks. Kept separate from period_key, which stays monthly for
-     * reporting and archival.
+     * Legacy ISO week metadata retained for compatibility. Duplicate validation
+     * uses contact_phone_reservations and does not depend on this value.
      */
     public static function activeDedupWeekKey(): string
     {
         return now()->format('o-\WW');
     }
 
-    /**
-     * Insert many contacts with a few multi-row INSERT statements instead of
-     * one query per row (each row is a network round trip to the database).
-     * Rows that hit the unique index (normalized_phone, dedup_week,
-     * marketing_channel), e.g. from a concurrent input, are skipped.
-     * Every row must have the same keys.
-     *
-     * @param  array<int, array<string, mixed>>  $rows
-     * @return int Number of rows actually inserted
-     */
+    /** Phones remain reserved across teams, channels, deletion and archival. */
+    public function scopeRecentlyRegistered(Builder $query): Builder
+    {
+        return $query->whereIn('normalized_phone', static::recentPhoneReservations());
+    }
+
+    public static function recentPhoneReservations()
+    {
+        return DB::table('contact_phone_reservations')
+            ->select('normalized_phone')->where('registered_at', '>=', now()->startOfDay()->subDays(6));
+    }
+
+    public static function isRollingDuplicate(QueryException $exception): bool
+    {
+        return str_contains($exception->getMessage(), 'contact_phone_rolling_duplicate');
+    }
+
+    /** Insert independently so a concurrent duplicate does not discard valid rows. */
     public static function bulkInsertIgnoringDuplicates(array $rows, int $chunkSize = 500): int
     {
-        if (empty($rows)) {
-            return 0;
-        }
-
-        $now = now();
         $inserted = 0;
-
-        foreach (array_chunk($rows, $chunkSize) as $chunk) {
-            $chunk = array_map(
-                fn (array $row) => $row + ['created_at' => $now, 'updated_at' => $now],
-                $chunk
-            );
-
-            $inserted += static::query()->insertOrIgnore($chunk);
+        foreach ($rows as $row) {
+            try {
+                static::query()->insert($row + ['created_at' => now(), 'updated_at' => now()]);
+                $inserted++;
+            } catch (QueryException $exception) {
+                if (! static::isRollingDuplicate($exception)) {
+                    throw $exception;
+                }
+            }
         }
 
         return $inserted;

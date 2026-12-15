@@ -131,10 +131,11 @@ class ContactStoreTest extends TestCase
         $this->assertEquals(3, Contact::count());
     }
 
-    public function test_same_number_can_be_added_in_different_dedup_week(): void
+    public function test_same_number_can_be_added_after_seven_full_days(): void
     {
         [, , $subLeader] = $this->createTeamUsers();
 
+        $this->travel(-7)->days();
         Contact::create([
             'phone' => '628123456789',
             'normalized_phone' => '628123456789',
@@ -145,6 +146,8 @@ class ContactStoreTest extends TestCase
             'input_by' => $subLeader->id,
             'leader_id' => null,
         ]);
+
+        $this->travel(7)->days();
 
         $response = $this->actingAs($subLeader)
             ->post(route('subleader.contacts.store'), [

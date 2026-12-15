@@ -89,12 +89,11 @@ class ContactImportService
             $candidates[] = [$normalizedPhone, $contactName, $city];
         }
 
-        // Pass 2: duplicate check only for the phones in this file, scoped to the current week and channel.
+        // Pass 2: duplicate check only for the phones in this file, across all teams and channels in the last seven days.
         $existingNormalized = [];
         foreach (array_chunk(array_unique(array_column($candidates, 0)), 1000) as $phoneChunk) {
             Contact::query()
-                ->where('dedup_week', $dedupWeekKey)
-                ->where('marketing_channel', $marketingChannel)
+                ->recentlyRegistered()
                 ->whereIn('normalized_phone', $phoneChunk)
                 ->pluck('normalized_phone')
                 ->each(function (string $phone) use (&$existingNormalized): void {

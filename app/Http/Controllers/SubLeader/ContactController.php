@@ -82,18 +82,17 @@ class ContactController extends Controller
             $dedupWeekKey = Contact::activeDedupWeekKey();
 
             $duplicateExists = Contact::query()
-                ->where('dedup_week', $dedupWeekKey)
-                ->where('marketing_channel', User::MARKETING_CHANNEL_TOPMATCH)
+                ->recentlyRegistered()
                 ->where('normalized_phone', $normalizedPhone)
                 ->exists();
 
             if ($duplicateExists) {
                 return back()
-                    ->withErrors(['phone' => 'Nomor telepon ini sudah diinput pada minggu ini untuk channel Topmatch.'])
+                    ->withErrors(['phone' => 'Nomor telepon ini sudah diinput dalam 7 hari terakhir.'])
                     ->withInput();
             }
 
-            Contact::create([
+            $created = Contact::bulkInsertIgnoringDuplicates([[
                 'contact_name' => trim($validated['company_name']),
                 'phone' => $normalizedPhone,
                 'normalized_phone' => $normalizedPhone,
@@ -105,7 +104,11 @@ class ContactController extends Controller
                 'input_by' => $subLeader->id,
                 'leader_id' => $subLeader->leader_id ?? null,
                 'status' => Contact::STATUS_UNCONTACTED,
-            ]);
+            ]]);
+
+            if (! $created) {
+                return back()->withErrors(['phone' => 'Nomor telepon ini sudah diinput dalam 7 hari terakhir.'])->withInput();
+            }
 
             return back()->with('success', 'Kontak Topmatch berhasil disimpan.');
         }
@@ -159,8 +162,7 @@ class ContactController extends Controller
         $phonesToCheck = array_column($parsedEntries, 'phone');
 
         $existingNormalized = Contact::query()
-            ->where('dedup_week', $dedupWeekKey)
-            ->where('marketing_channel', User::MARKETING_CHANNEL_TOPMATCH)
+            ->recentlyRegistered()
             ->whereIn('normalized_phone', $phonesToCheck)
             ->pluck('normalized_phone')
             ->flip();
@@ -265,20 +267,16 @@ class ContactController extends Controller
         }
 
         $dedupWeekKey = Contact::activeDedupWeekKey();
-        // Duplicate check: scoped to current week and toploker channel
+        // Duplicate check: across all teams and channels in the last seven days
         $existingNormalized = Contact::query()
-            ->where('dedup_week', $dedupWeekKey)
-            ->where(function ($q) {
-                $q->where('marketing_channel', User::MARKETING_CHANNEL_TOPLOKER)
-                    ->orWhereNull('marketing_channel');
-            })
+            ->recentlyRegistered()
             ->whereIn('normalized_phone', array_column($entries, 'phone'))
             ->pluck('normalized_phone')
             ->flip();
 
         if (! $hasBatch && isset($existingNormalized[$entries[0]['phone']])) {
             return back()
-                ->withErrors(['phone' => 'Nomor telepon ini sudah diinput pada minggu ini.'])
+                ->withErrors(['phone' => 'Nomor telepon ini sudah diinput dalam 7 hari terakhir.'])
                 ->withInput();
         }
 
@@ -328,7 +326,7 @@ class ContactController extends Controller
         if (! $hasBatch) {
             if ($created === 0) {
                 return back()
-                    ->withErrors(['phone' => 'Nomor telepon ini sudah diinput pada minggu ini.'])
+                    ->withErrors(['phone' => 'Nomor telepon ini sudah diinput dalam 7 hari terakhir.'])
                     ->withInput();
             }
 
