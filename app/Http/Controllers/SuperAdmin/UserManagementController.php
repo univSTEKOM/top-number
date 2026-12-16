@@ -213,6 +213,9 @@ class UserManagementController extends Controller
         }
 
         $summary = $contactImportService->importRows($rows, [
+            'marketing_channel' => User::MARKETING_CHANNEL_TOPLOKER,
+            'require_company_name' => true,
+            'require_city' => true,
             'team_id' => $validated['team_id'],
             'input_by' => (int) Auth::id(),
             'sub_leader_id' => $validated['sub_leader_id'] ?? null,
@@ -222,7 +225,7 @@ class UserManagementController extends Controller
 
         return back()->with(
             'success',
-            "Import selesai. Berhasil: {$summary['created']}, Duplikat: {$summary['skipped_duplicate']}, Tidak valid: {$summary['skipped_invalid']}."
+            "Import selesai. Berhasil: {$summary['created']}, Duplikat: {$summary['skipped_duplicate']}, Tidak valid / data tidak lengkap: {$summary['skipped_invalid']}."
         );
     }
 

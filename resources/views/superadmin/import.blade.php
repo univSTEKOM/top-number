@@ -27,7 +27,13 @@
             <div class="panel fade-in-up">
                 <h3 class="section-title">Upload File Import</h3>
                 <p class="section-subtitle">
-                    Pilih tim tujuan dan upload file CSV/TXT/XLSX/XLS. Pastikan header memiliki kolom <strong>phone</strong> atau alias <strong>nomor</strong>, serta nama opsional.
+                    Pilih tim tujuan dan upload file CSV/TXT/XLSX/XLS dengan kolom wajib:
+                    <strong>nama_perusahaan</strong> (atau <code>nama</code>/<code>name</code>),
+                    <strong>phone</strong> (atau <code>nomor</code>/<code>no hp</code>), dan
+                    <strong>kota</strong> (atau <code>city</code>/<code>wilayah</code>).
+                </p>
+                <p class="mt-2 text-xs text-gray-500">
+                    Nomor duplikat dan baris tanpa nama perusahaan/kota (atau berisi nama provinsi) otomatis dilewati.
                 </p>
 
                 <form class="mt-4 grid gap-4" method="POST" action="{{ route('superadmin.import.store') }}" enctype="multipart/form-data">
