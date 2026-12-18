@@ -226,4 +226,15 @@ class CopyReservationStageOneTest extends TestCase
         $this->assertDatabaseCount('marketing_activities', 1);
         $this->assertSame(0, MarketingActivity::where('source', 'clipboard_copy')->count());
     }
+
+    public function test_copy_state_distinguishes_a_missing_batch_from_an_active_reservation(): void
+    {
+        [, , $contact, $batch] = $this->fixture();
+
+        $this->getJson(route('leader.contacts.copy.state', (string) Str::uuid()))
+            ->assertNotFound()->assertJsonPath('code', 'copy_batch_missing');
+        $this->getJson(route('leader.contacts.copy.state', $batch))
+            ->assertOk()->assertJsonPath('status', 'prepared')->assertDontSee($contact->phone);
+        $this->assertSame($batch, $contact->fresh()->pending_copy_batch_id);
+    }
 }

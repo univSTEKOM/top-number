@@ -88,6 +88,13 @@ class TeamContactCopyTest extends TestCase
             $this->complete($actor, $batch)->assertOk()->assertJsonPath('status', 'completed');
             $this->assertTrue($contact->fresh()->is_contacted);
             $this->assertFalse($untouched->fresh()->is_contacted);
+            $this->get(route('leader.contacts.index'))->assertOk()
+                ->assertSee($contact->contact_name)
+                ->assertSee('<span class="shared-status contacted-badge">Sudah Dihubungi</span>', false)
+                ->assertSee($untouched->contact_name);
+            $this->get(route('leader.contacts.index', ['status' => 'uncontacted']))->assertOk()
+                ->assertDontSee($contact->contact_name)
+                ->assertSee($untouched->contact_name);
             $this->assertDatabaseHas('marketing_activities', [
                 'original_contact_id' => $contact->id, 'team_id' => $team->id,
                 'user_id' => $actor->id, 'marketing_channel' => $channel, 'source' => 'clipboard_copy',

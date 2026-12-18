@@ -27,11 +27,21 @@ export function createCopyFlow({ api, clipboard, save, now, monotonic = () => pe
         try { save(null, record.id); } catch { /* A stale durable outbox can reconcile the terminal backend state later. */ }
         memory.delete(record.id);
     };
+    const reconcileState = async record => {
+        let state;
+        try { state = await api('state', record); }
+        catch (error) {
+            if (record.phase !== 'preparing' || error.code !== 'copy_batch_missing') throw error;
+            clear(record);
+            return null;
+        }
+        if (['completed', 'cancelled', 'consumed'].includes(state.status)) clear(record);
+        return state;
+    };
     const reconcileTerminal = async (record, error) => {
         if (![403, 404, 409].includes(error.status)) throw error;
-        const state = await api('state', record);
-        if (!['completed', 'cancelled', 'consumed'].includes(state.status)) throw error;
-        clear(record);
+        const state = await reconcileState(record);
+        if (!['completed', 'cancelled', 'consumed'].includes(state?.status)) throw error;
         return state;
     };
     const confirm = async record => {
@@ -52,6 +62,7 @@ export function createCopyFlow({ api, clipboard, save, now, monotonic = () => pe
         return result;
     };
     const flow = {
+        reconcileState,
         async run(input) {
             const remembered = memory.get(input.id);
             if (remembered && JSON.stringify(remembered.ids) !== JSON.stringify(input.ids)) throw new Error('Payload batch tidak boleh berubah.');
@@ -137,9 +148,11 @@ export async function writeClipboardWithGestureFallback(text, write, requestGest
 if (typeof document !== 'undefined' && document.getElementById('contact-copy-config')) {
     const config = JSON.parse(document.getElementById('contact-copy-config').textContent);
     const feedback = document.getElementById('copy-feedback');
+    const successToast = document.getElementById('copy-success-toast');
     const recovery = document.getElementById('copy-recovery');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     let busy = false;
+    let successToastTimeout;
     let records;
     try {
         records = JSON.parse(localStorage.getItem(config.storageKey) || '{}');
@@ -176,6 +189,7 @@ if (typeof document !== 'undefined' && document.getElementById('contact-copy-con
         if (!response.ok || !data.ok) {
             const error = new Error(data.message || 'Pencatatan gagal; coba lagi dengan permintaan yang sama.');
             error.status = response.status;
+            error.code = data.code;
             throw error;
         }
         return data;
@@ -206,6 +220,10 @@ if (typeof document !== 'undefined' && document.getElementById('contact-copy-con
             }));
         },
     });
+    const serverPendingIds = new Set(config.pending.map(batch => batch.id));
+    const checkingPreparations = Promise.allSettled(Object.values(records)
+        .filter(record => record.phase === 'preparing' && !serverPendingIds.has(record.id))
+        .map(flow.reconcileState));
     const execute = async (action) => {
         if (busy) return;
         busy = true;
@@ -215,10 +233,15 @@ if (typeof document !== 'undefined' && document.getElementById('contact-copy-con
                 for (const id of result.contact_ids) {
                     const row = document.querySelector(`tr[data-contact-id="${id}"]`);
                     if (!row) continue;
-                    row.querySelector('.shared-status').textContent = 'Sudah Dihubungi';
+                    const status = row.querySelector('.shared-status');
+                    status.textContent = 'Sudah Dihubungi';
+                    status.classList.add('contacted-badge');
                     row.querySelectorAll('input,button').forEach(el => { el.disabled = true; });
                 }
-                feedback.textContent = `${result.contact_ids.length} nomor berhasil dicopy dan tercatat.`;
+                feedback.textContent = '';
+                clearTimeout(successToastTimeout);
+                successToast.textContent = `${result.contact_ids.length} nomor berhasil dicopy dan tercatat.`;
+                successToastTimeout = setTimeout(() => { successToast.textContent = ''; }, 5000);
             } else feedback.textContent = result?.status === 'cancelled' ? 'Batch dibatalkan oleh backend. Muat ulang daftar.' : result?.status === 'consumed' ? 'Batch diselesaikan administratif; nomor tetap terkunci tanpa kredit target copy. Muat ulang daftar.' : 'Reservasi tetap tertahan. Lanjutkan batch yang sama atau hubungi Superadmin.';
         } catch (error) {
             feedback.textContent = error.message;
@@ -233,14 +256,18 @@ if (typeof document !== 'undefined' && document.getElementById('contact-copy-con
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'btn-subtle';
-            button.textContent = record.phase === 'copied' ? 'Coba pencatatan lagi' : record.phase === 'failed' ? 'Coba laporan kegagalan lagi' : 'Lanjutkan copy yang belum pasti';
-            button.addEventListener('click', () => execute(() => flow.recover(record)));
+            button.textContent = ({ preparing: 'Coba siapkan copy lagi', copied: 'Coba pencatatan lagi', failed: 'Coba laporan kegagalan lagi' })[record.phase] ?? 'Lanjutkan copy yang belum pasti';
+            button.addEventListener('click', async () => {
+                await checkingPreparations;
+                if (records[record.id]) execute(() => flow.recover(records[record.id]));
+            });
             recovery.append(button);
         }
     }
-    const start = ids => {
+    const start = async ids => {
         if (!ids.length) { feedback.textContent = 'Pilih nomor yang akan dicopy.'; return; }
-        if (Object.keys(records).length) { feedback.textContent = 'Selesaikan pencatatan/copy tertunda terlebih dahulu.'; return; }
+        await checkingPreparations;
+        if (Object.keys(records).length) { feedback.textContent = 'Gunakan tombol pemulihan di atas untuk menyelesaikan copy sebelumnya.'; return; }
         execute(() => flow.run({ id: crypto.randomUUID(), ids, phase: 'preparing' }));
     };
     document.querySelectorAll('.copy-one').forEach(button => button.addEventListener('click', () => start([Number(button.dataset.id)])));

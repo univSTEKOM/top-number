@@ -105,9 +105,6 @@ class ContactController extends Controller
     {
         $filters = ContactFilter::resolveDateFilter($request);
         $uiFilters = ContactFilter::resolveUiFilters($request);
-        if (! $request->has('status')) {
-            $uiFilters['status'] = 'uncontacted';
-        }
         $selected = $request->integer('sub_leader_id') ?: null;
         if ($selected && ! $this->assistants($request->user())->whereKey($selected)->exists()) {
             $selected = null;

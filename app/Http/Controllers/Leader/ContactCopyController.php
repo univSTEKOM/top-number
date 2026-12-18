@@ -15,7 +15,10 @@ class ContactCopyController extends Controller
 {
     public function state(Request $request, string $batch, ContactCopyService $service): JsonResponse
     {
-        $record = ContactCopyBatch::whereKey($batch)->where('user_id', $request->user()->id)->firstOrFail();
+        $record = ContactCopyBatch::whereKey($batch)->where('user_id', $request->user()->id)->first();
+        if (! $record) {
+            return response()->json(['ok' => false, 'code' => 'copy_batch_missing', 'message' => 'Batch copy tidak ditemukan.'], 404);
+        }
         if (in_array($record->status, ['prepared', 'review'], true)) {
             $service->authorizeBatch($request->user(), $record);
         }

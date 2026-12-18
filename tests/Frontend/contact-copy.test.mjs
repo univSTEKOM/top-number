@@ -127,6 +127,38 @@ test('definitive prepare rejection clears fresh local intent and never touches c
     assert.equal(h.calls.some(([a])=>a==='clipboard'),false);
 });
 
+test('reopening after a failed prepare clears the local draft once the server confirms it is missing', async () => {
+    const record = { id: 'draft', ids: [12], phase: 'preparing' };
+    const saved = new Map([[record.id, record]]);
+    const flow = createCopyFlow({
+        api: async (action, input) => {
+            assert.equal(action, 'state');
+            assert.equal(input.id, record.id);
+            throw Object.assign(new Error('Batch copy tidak ditemukan.'), { status: 404, code: 'copy_batch_missing' });
+        },
+        clipboard: async () => assert.fail('The check must not access the clipboard'),
+        save: (value, id) => { assert.equal(value, null); saved.delete(id); },
+    });
+
+    await flow.reconcileState(record);
+    assert.equal(saved.size, 0);
+});
+
+test('reopening retains pending records if the reservation exists or its absence cannot be verified', async () => {
+    const record = { id: 'draft', ids: [12], phase: 'preparing' };
+    const flow = createCopyFlow({
+        api: async () => ({ status: 'prepared' }),
+        save: () => assert.fail('The active reservation must remain pending'),
+    });
+    assert.equal((await flow.reconcileState(record)).status, 'prepared');
+
+    const failedCheck = createCopyFlow({
+        api: async () => { throw Object.assign(new Error('Unavailable'), { status: 500 }); },
+        save: () => assert.fail('An unverified record must remain pending'),
+    });
+    await assert.rejects(failedCheck.reconcileState(record), /Unavailable/);
+});
+
 test('reopened unknown batch resolved administratively clears outbox without another clipboard attempt',async()=>{
     const h=harness();h.server.status='consumed';
     h.saved.set('batch',{...h.record,phase:'unknown'});

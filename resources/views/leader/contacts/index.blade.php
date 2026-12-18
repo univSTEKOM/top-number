@@ -1,5 +1,8 @@
 <x-app-layout>
     <x-slot name="header"><h2 class="font-semibold text-xl">Stok Tim - {{ $channelLabel }}</h2></x-slot>
+    <div role="status" aria-atomic="true" class="pointer-events-none fixed inset-x-4 top-4 z-[110] flex justify-end">
+        <p id="copy-success-toast" class="status-success shadow-lg empty:hidden"></p>
+    </div>
     <div class="py-8"><div class="page-wrap space-y-6">
         <div class="panel">
             <h3 class="section-title">Stok bersama tim</h3>
@@ -37,12 +40,13 @@
                     $reserved = $contact->isReservedForCopy();
                     $conflict = $contact->requiresLegacyReview();
                     $invalid = ! $contact->isCanonicalPhone();
+                    $statusLabel = $contact->stockStatusLabel();
                 @endphp
                 <tr data-contact-id="{{ $contact->id }}">
                     <td><input type="checkbox" class="copy-selection" value="{{ $contact->id }}" @disabled($contacted || $reserved || $conflict || $invalid || $contact->phone_claimed) aria-label="Pilih {{ $contact->contact_name }}"></td>
                     <td>{{ $contact->contact_name ?? '-' }}</td><td>{{ '****'.substr($contact->phone, -4) }}</td><td>{{ $contact->city ?? '-' }}</td>
                     <td>{{ $contact->inputBy?->name ?? $contact->subLeader?->name ?? '-' }}</td>
-                    <td class="shared-status">{{ $contact->stockStatusLabel() }}</td>
+                    <td><span @class(['shared-status', 'contacted-badge' => $statusLabel === 'Sudah Dihubungi'])>{{ $statusLabel }}</span></td>
                     <td>{{ $contact->created_at->format('d M Y H:i') }}</td>
                     <td><button type="button" class="btn-subtle copy-one" data-id="{{ $contact->id }}" @disabled($contacted || $reserved || $conflict || $invalid || $contact->phone_claimed)>Copy nomor</button></td>
                 </tr>

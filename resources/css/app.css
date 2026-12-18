@@ -66,6 +66,10 @@
         @apply rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700;
     }
 
+    .contacted-badge {
+        @apply inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200;
+    }
+
     .status-error {
         @apply rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700;
     }
@@ -140,6 +144,14 @@
 
     .table-clean tbody tr {
         @apply border-b border-slate-100 transition hover:bg-cyan-50/40;
+    }
+
+    .table-clean tbody tr:has(.copy-selection:checked:not(:disabled)) {
+        background-color: #dbeafe;
+    }
+
+    .copy-selection:disabled {
+        opacity: 0.45;
     }
 
     .sidebar-link {
@@ -224,7 +236,7 @@
 }
 
 .theme-dark .icon-badge,
-.theme-dark input,
+.theme-dark input:where(:not([type='checkbox'], [type='radio'])),
 .theme-dark textarea,
 .theme-dark select,
 .theme-dark .btn-subtle,
@@ -232,6 +244,23 @@
     background: #0f172a;
     border-color: #334155;
     color: #e2e8f0;
+}
+
+.theme-dark input:where([type='checkbox'], [type='radio']) {
+    color: #2563eb;
+}
+
+.theme-dark input:where([type='checkbox'], [type='radio']):not(:checked, :indeterminate) {
+    background-color: #0f172a;
+    border-color: #64748b;
+}
+
+.theme-dark .table-clean tbody td {
+    color: var(--text-main);
+}
+
+.theme-dark .table-clean tbody tr:has(.copy-selection:checked:not(:disabled)) {
+    background-color: #1e3a5f;
 }
 
 .theme-dark .filter-menu {
@@ -269,6 +298,36 @@
 .theme-dark .text-slate-500,
 .theme-dark .text-slate-400 {
     color: #94a3b8 !important;
+}
+
+.theme-dark .profile-page :is(.text-gray-900, .text-gray-800, .text-gray-700) {
+    color: var(--text-main);
+}
+
+.theme-dark .profile-page :is(.text-gray-600, .text-gray-400),
+.theme-dark .profile-page input::placeholder {
+    color: #aebdd0;
+}
+
+.theme-dark .profile-page :is(.hover\:text-gray-600, .hover\:text-gray-900):hover {
+    color: #fff;
+}
+
+.theme-dark .profile-page .text-red-600 {
+    color: #fca5a5;
+}
+
+.theme-dark .profile-page .text-green-600 {
+    color: #86efac;
+}
+
+.theme-dark .profile-page input:not([type='hidden']) {
+    color-scheme: dark;
+    border-color: #64748b;
+}
+
+.theme-dark .profile-page input:not([type='hidden']):focus {
+    border-color: #86b4ff;
 }
 
 @keyframes fadeInUp {
