@@ -1,5 +1,12 @@
 # Rekap Nomor
 
+> Pembaruan arsitektur 16 Desember 2026: stok bersama berdasarkan tim untuk semua
+> channel, status terkunci melalui copy terkonfirmasi, dan target dari aktivitas
+> pelaku/channel. Lihat [implementasi marketing channel](docs/MARKETING_CHANNEL_IMPLEMENTATION.md)
+> untuk perilaku terbaru, preservasi data lama, hasil tes, dan batas penerapan.
+> Penjelasan pool lintas tim, toggle status, serta deduplikasi ISO-week di bawah
+> merupakan dokumentasi versi lama dan tidak menggantikan implementasi terbaru.
+
 Aplikasi web internal berbasis Laravel 13 untuk pengumpulan, deduplikasi mingguan, distribusi tim, pemantauan status, dan pengarsipan bulanan nomor kontak tim marketing lintas channel (*Toploker*, *Topmatch*, dan *Kerja Malam*).
 
 ---

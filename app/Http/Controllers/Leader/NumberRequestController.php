@@ -20,10 +20,6 @@ class NumberRequestController extends Controller
     {
         $user = auth()->user();
 
-        if ($user->isSpecialChannel()) {
-            abort(403, 'Fitur permintaan nomor hanya tersedia untuk Marketing Utama Toploker.');
-        }
-
         $requests = NumberRequest::with([
             'requester:id,name', 'requesterTeam:id,name', 'recipientTeam:id,name',
             'respondedBy:id,name', 'logs.actor:id,name',
@@ -41,7 +37,7 @@ class NumberRequestController extends Controller
             ->withQueryString();
 
         $teams = Team::where('id', '!=', $user->team_id ?? 0)
-            ->whereHas('leaders', fn (Builder $query) => $this->applyToplokerScope($query))
+            ->whereHas('leaders', fn ($q) => $q->where(fn ($q) => $q->whereIn('marketing_channel', User::allMarketingChannels())->orWhereNull('marketing_channel')))
             ->orderBy('name')
             ->get();
 
@@ -51,17 +47,16 @@ class NumberRequestController extends Controller
             'pendingCount' => $user->team_id
                 ? NumberRequest::where('recipient_team_id', $user->team_id)->where('status', NumberRequest::STATUS_PENDING)->count()
                 : 0,
+            'stockAvailability' => [
+                'available' => Contact::activeTeamStock($user)->availableForCopy()->count(),
+                'uncontacted' => Contact::activeTeamStock($user)->sharedUncontacted()->count(),
+            ],
         ]);
     }
 
     public function store(Request $request): RedirectResponse|JsonResponse
     {
         $user = auth()->user();
-
-        // Number requests only apply to Toploker channel
-        if ($user->isSpecialChannel()) {
-            return $this->errorResponse('Fitur permintaan nomor hanya tersedia untuk Marketing Utama Toploker.');
-        }
 
         $validated = $request->validate([
             'recipient_team_id' => ['required', 'integer', 'exists:teams,id'],
@@ -72,18 +67,18 @@ class NumberRequestController extends Controller
         return DB::transaction(function () use ($user, $validated) {
             $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-            if (! $user || ! $user->isLeader() || ! $user->isToploker() || ! $user->team_id) {
+            if (! $user->isLeader() || ! $user->hasValidMarketingAssignment()) {
                 return $this->errorResponse('Marketing Utama harus memiliki tim untuk meminta nomor.');
             }
 
-            if (Contact::query()->activeToplokerTeam($user)->where('is_contacted', false)->exists()) {
-                return $this->errorResponse('Hanya bisa meminta nomor apabila semua nomor tim sendiri sudah ditangani.');
+            if (Contact::query()->activeTeamStock($user)->availableForCopy()->exists()) {
+                return $this->errorResponse('Masih ada stok tim yang valid dan tersedia untuk dicopy. Stok invalid, ditahan atau direservasi tidak menghalangi permintaan baru.');
             }
 
             $recipientTeam = Team::find($validated['recipient_team_id']);
             if (! $recipientTeam || (int) $recipientTeam->id === (int) $user->team_id
-                || ! $this->applyToplokerScope($recipientTeam->leaders()->getQuery())->exists()) {
-                return $this->errorResponse('Pilih tim lain yang memiliki Marketing Utama Toploker sebagai sumber nomor.');
+                || ! $recipientTeam->leaders()->where(fn ($q) => $q->whereIn('marketing_channel', User::allMarketingChannels())->orWhereNull('marketing_channel'))->exists()) {
+                return $this->errorResponse('Pilih tim lain yang memiliki Marketing Utama sebagai sumber nomor.');
             }
 
             $numberRequest = NumberRequest::create([
@@ -123,13 +118,15 @@ class NumberRequestController extends Controller
             abort_unless($actor && $numberRequest->canRespond($actor), 403);
 
             $requester = $participants->get($numberRequest->requester_id);
-            if (! $requester || ! $requester->isLeader() || ! $requester->isToploker()
+            if (! $requester || ! $requester->isLeader() || ! $requester->hasValidMarketingAssignment()
                 || (int) $requester->team_id !== (int) $numberRequest->requester_team_id) {
                 return $this->errorResponse('Tim pemohon tidak sesuai. Buat permintaan baru dengan tim saat ini.');
             }
 
-            $transferIds = Contact::query()->activeToplokerTeam($actor)
-                ->where('is_contacted', false)
+            Team::whereIn('id', [$numberRequest->requester_team_id, $numberRequest->recipient_team_id])->orderBy('id')->lockForUpdate()->get();
+
+            $transferIds = Contact::query()->activeTeamStock($actor)
+                ->availableForCopy()
                 ->orderBy('created_at')
                 ->orderBy('id')
                 ->limit($numberRequest->amount)
@@ -145,7 +142,6 @@ class NumberRequestController extends Controller
                     'team_id' => $numberRequest->requester_team_id,
                     'leader_id' => $numberRequest->requester_id,
                     'input_by' => DB::raw('COALESCE(input_by, sub_leader_id)'),
-                    'sub_leader_id' => null,
                 ]);
 
             $numberRequest->update([
@@ -195,12 +191,6 @@ class NumberRequestController extends Controller
 
             return $this->successResponse('Permintaan nomor ditolak.');
         });
-    }
-
-    private function applyToplokerScope(Builder $query): Builder
-    {
-        return $query->where(fn (Builder $query) => $query
-            ->where('marketing_channel', User::MARKETING_CHANNEL_TOPLOKER)->orWhereNull('marketing_channel'));
     }
 
     private function successResponse(string $message): RedirectResponse|JsonResponse

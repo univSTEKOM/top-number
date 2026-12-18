@@ -12,7 +12,7 @@ class ContactWhatsappStatusTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_leader_click_hubungi_updates_status_same_as_manual(): void
+    public function test_whatsapp_redirect_does_not_claim_a_clipboard_copy(): void
     {
         $team = Team::create(['name' => 'Tim WA']);
 
@@ -43,12 +43,12 @@ class ContactWhatsappStatusTest extends TestCase
         $response = $this->actingAs($leader)
             ->get(route('leader.contacts.whatsapp', $contact));
 
-        $response->assertRedirect('https://wa.me/628123456789');
+        $response->assertConflict();
 
         $contact->refresh();
-        $this->assertSame(Contact::STATUS_CONTACTED, $contact->status);
-        $this->assertSame($leader->id, $contact->status_updated_by);
-        $this->assertNotNull($contact->status_updated_at);
+        $this->assertSame(Contact::STATUS_UNCONTACTED, $contact->status);
+        $this->assertNull($contact->status_updated_by);
+        $this->assertNull($contact->status_updated_at);
     }
 
     public function test_leader_cannot_access_contact_from_other_team(): void

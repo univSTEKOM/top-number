@@ -37,6 +37,10 @@
         ];
     }
 
+    if (Auth::user()->isSuperAdmin()) {
+        $moduleItems[] = ['label' => 'Reservasi Copy', 'href' => route('superadmin.copy-batches.index'), 'active' => request()->routeIs('superadmin.copy-batches.*'), 'icon' => 'history'];
+    }
+
     if (Auth::user()->isLeader()) {
         $moduleItems[] = [
             'label' => 'Rekap Nomor',
@@ -50,7 +54,7 @@
             'active' => request()->routeIs('leader.history.*'),
             'icon' => 'history',
         ];
-        if (!Auth::user()->isSpecialChannel()) {
+        if (Auth::user()->stockTeamId()) {
             $moduleItems[] = [
                 'label' => 'Permintaan Nomor',
                 'href' => route('leader.requests.index'),
@@ -58,6 +62,16 @@
                 'icon' => 'request',
             ];
         }
+    }
+
+    if (Auth::user()->isLeader() || Auth::user()->isSuperAdmin()) {
+        $prefix = Auth::user()->isSuperAdmin() ? 'superadmin' : 'leader';
+        $moduleItems[] = [
+            'label' => 'Aktivitas Marketing',
+            'href' => route($prefix.'.activities.index'),
+            'active' => request()->routeIs($prefix.'.activities.*'),
+            'icon' => 'history',
+        ];
     }
 
     if (Auth::user()->isSubLeader()) {

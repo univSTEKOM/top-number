@@ -3,10 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\ContactCopyBatch;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class ProfileController extends Controller
@@ -48,9 +52,14 @@ class ProfileController extends Controller
 
         $user = $request->user();
 
+        DB::transaction(function () use ($user): void {
+            $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if (ContactCopyBatch::where('user_id', $locked->id)->unresolved()->exists()) {
+                throw ValidationException::withMessages(['user' => 'Selesaikan reservasi copy sebelum menghapus akun.']);
+            }
+            $locked->delete();
+        });
         Auth::logout();
-
-        $user->delete();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();

@@ -3,11 +3,13 @@
 namespace Tests\Feature\Leader;
 
 use App\Models\Contact;
+use App\Models\ContactChannelHistory;
 use App\Models\NumberRequest;
 use App\Models\NumberRequestLog;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -69,7 +71,6 @@ class NumberRequestTest extends TestCase
         $requester = $this->leader();
         $source = $this->leader();
         $this->contact($requester, ['period_key' => now()->subMonth()->format('Y-m')]);
-        $this->contact($requester, ['marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH]);
         $this->contact($requester, ['is_contacted' => true]);
         $this->contact($source, ['leader_id' => $requester->id]);
 
@@ -98,7 +99,7 @@ class NumberRequestTest extends TestCase
         $newer = $this->contact($source);
         $excluded = [
             $this->contact($source, ['period_key' => now()->subMonth()->format('Y-m'), 'leader_id' => $source->id]),
-            $this->contact($source, ['marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH, 'leader_id' => $source->id]),
+            $this->contact($source, ['marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH, 'leader_id' => $source->id, 'is_contacted' => true]),
             $this->contact($source, ['is_contacted' => true]),
             $this->contact($requester, ['leader_id' => $source->id]),
         ];
@@ -113,7 +114,7 @@ class NumberRequestTest extends TestCase
 
         $this->assertDatabaseHas('contacts', [
             'id' => $oldest->id, 'team_id' => $requester->team_id,
-            'leader_id' => $requester->id, 'sub_leader_id' => null, 'input_by' => $assistant->id,
+            'leader_id' => $requester->id, 'sub_leader_id' => $assistant->id, 'input_by' => $assistant->id,
         ]);
         foreach ([$newer, ...$excluded] as $contact) {
             $this->assertSame($contact->team_id, $contact->fresh()->team_id);
@@ -195,16 +196,15 @@ class NumberRequestTest extends TestCase
 
         $this->actingAs($requester)->postJson(route('leader.requests.store'), [
             'recipient_team_id' => $source->team_id, 'amount' => 1,
-        ])->assertUnprocessable();
-        $this->get(route('dashboard'))->assertOk()
-            ->assertViewHas('stats', fn ($stats) => $stats['contacts'] === 0);
+        ])->assertForbidden();
+        $this->get(route('dashboard'))->assertForbidden();
     }
 
-    public function test_requests_cannot_transfer_to_missing_teams_or_special_channels(): void
+    public function test_requests_cannot_transfer_to_missing_or_same_teams(): void
     {
         $source = $this->leader();
         $this->contact($source);
-        foreach ([['team_id' => null], ['marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH], ['team_id' => $source->team_id]] as $attributes) {
+        foreach ([['team_id' => null], ['team_id' => $source->team_id]] as $attributes) {
             $requester = $this->leader($attributes);
             $numberRequest = $this->numberRequest($requester, $source);
 
@@ -334,10 +334,10 @@ class NumberRequestTest extends TestCase
         $this->assertDatabaseCount('number_request_logs', 0);
     }
 
-    public function test_changed_roles_or_channels_prevent_approval(): void
+    public function test_changed_roles_or_invalid_channels_prevent_approval(): void
     {
         foreach (['source', 'requester'] as $changedParticipant) {
-            foreach ([['role' => User::ROLE_SUB_LEADER], ['marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH]] as $changes) {
+            foreach ([['role' => User::ROLE_SUB_LEADER], ['marketing_channel' => 'unsupported']] as $changes) {
                 $requester = $this->leader();
                 $source = $this->leader();
                 $contact = $this->contact($source);
@@ -451,11 +451,10 @@ class NumberRequestTest extends TestCase
         }
         $this->actingAs($outsider)->get(route('leader.requests.index'))->assertOk()
             ->assertViewHas('requests', fn ($requests) => ! $requests->getCollection()->contains('id', $numberRequest->id));
-        $this->actingAs($this->leader(['team_id' => null]))->get(route('leader.requests.index'))->assertOk()
-            ->assertViewHas('requests', fn ($requests) => $requests->total() === 0);
+        $this->actingAs($this->leader(['team_id' => null]))->get(route('leader.requests.index'))->assertForbidden();
     }
 
-    public function test_team_picker_only_lists_other_teams_with_toploker_leaders_and_backend_enforces_it(): void
+    public function test_team_picker_lists_other_teams_with_leaders_of_any_channel(): void
     {
         $requester = $this->leader();
         $source = $this->leader();
@@ -463,11 +462,11 @@ class NumberRequestTest extends TestCase
         $special = $this->leader(['marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH]);
         $empty = Team::create(['name' => 'Tanpa Leader']);
         $this->actingAs($requester)->get(route('leader.requests.index'))->assertOk()
-            ->assertViewHas('teams', fn ($teams) => $teams->count() === 1 && $teams->first()->id === $source->team_id)
+            ->assertViewHas('teams', fn ($teams) => $teams->count() === 2 && $teams->contains('id', $source->team_id) && $teams->contains('id', $special->team_id))
             ->assertSee('name="recipient_team_id"', false)
             ->assertDontSee('name="recipient_id"', false);
 
-        foreach ([$requester->team_id, $special->team_id, $empty->id] as $teamId) {
+        foreach ([$requester->team_id, $empty->id] as $teamId) {
             $this->postJson(route('leader.requests.store'), ['recipient_team_id' => $teamId, 'amount' => 1])->assertUnprocessable();
         }
         $this->postJson(route('leader.requests.store'), ['recipient_id' => $source->id, 'amount' => 1])
@@ -491,12 +490,12 @@ class NumberRequestTest extends TestCase
         $this->assertSame($actor->id, $numberRequest->fresh()->responded_by_id);
     }
 
-    public function test_special_channel_and_subleaders_in_the_source_team_cannot_respond(): void
+    public function test_subleaders_in_the_source_team_cannot_respond(): void
     {
         $requester = $this->leader();
         $source = $this->leader();
         $numberRequest = $this->numberRequest($requester, $source);
-        foreach ([['marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH], ['role' => User::ROLE_SUB_LEADER]] as $attributes) {
+        foreach ([['role' => User::ROLE_SUB_LEADER]] as $attributes) {
             $actor = $this->leader($attributes + ['team_id' => $source->team_id]);
             foreach (['approve', 'reject'] as $action) {
                 $this->actingAs($actor)->patchJson(route('leader.requests.'.$action, $numberRequest))->assertForbidden();
@@ -596,7 +595,7 @@ class NumberRequestTest extends TestCase
         foreach ($contacts as $contact) {
             $this->assertDatabaseHas('contacts', [
                 'id' => $contact->id, 'team_id' => $requester->team_id,
-                'input_by' => $author->id, 'sub_leader_id' => null,
+                'input_by' => $author->id, 'sub_leader_id' => $contact->sub_leader_id,
             ]);
         }
         $this->actingAs($requester)->get(route('leader.contacts.index'))->assertOk()->assertSee('Penginput Asli');
@@ -622,5 +621,28 @@ class NumberRequestTest extends TestCase
         }
         $this->get(route('leader.history.index'))->assertOk()->assertSee('Penginput Asli');
         $this->actingAs($admin)->get(route('superadmin.history.index'))->assertOk()->assertSee('Penginput Asli');
+    }
+
+    public function test_all_channels_transfer_shared_team_stock_but_skip_reserved_and_legacy_contacted_numbers(): void
+    {
+        $requester = $this->leader(['marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH]);
+        $source = $this->leader(['marketing_channel' => User::MARKETING_CHANNEL_KERJA_MALAM]);
+        $assistant = User::factory()->create(['role' => 'sub_leader', 'team_id' => $source->team_id]);
+        $eligible = $this->contact($source, ['marketing_channel' => 'topmatch', 'sub_leader_id' => $assistant->id, 'input_by' => $assistant->id]);
+        $legacy = $this->contact($source);
+        ContactChannelHistory::setContactedForChannel($legacy, $source, true, 'kerja_malam');
+        $pending = $this->contact($source);
+        $this->actingAs($source)->postJson(route('leader.contacts.copy.prepare'), [
+            'request_id' => (string) Str::uuid(), 'contact_ids' => [$pending->id],
+        ])->assertOk();
+        $this->actingAs($requester)->postJson(route('leader.requests.store'), ['recipient_team_id' => $source->team_id, 'amount' => 1])->assertOk();
+        $numberRequest = NumberRequest::firstOrFail();
+        $this->actingAs($source)->patchJson(route('leader.requests.approve', $numberRequest))->assertOk();
+        $this->assertSame($requester->team_id, $eligible->fresh()->team_id);
+        $this->assertSame($assistant->id, $eligible->fresh()->sub_leader_id);
+        $this->assertSame($source->team_id, $legacy->fresh()->team_id);
+        $this->assertSame($source->team_id, $pending->fresh()->team_id);
+        $this->actingAs($requester)->get(route('leader.contacts.index'))->assertOk()
+            ->assertViewHas('contacts', fn ($rows) => $rows->count() === 1 && $rows->first()->id === $eligible->id);
     }
 }

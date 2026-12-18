@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\ResumableChannelSchema;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,7 @@ return new class extends Migration
             throw new RuntimeException('Rolling contact reservations require SQLite or MySQL/MariaDB.');
         }
 
-        Schema::create('contact_phone_reservations', function (Blueprint $table) {
+        ResumableChannelSchema::create('contact_phone_reservations', function (Blueprint $table) {
             $table->string('normalized_phone')->primary();
             $table->dateTime('registered_at');
         });
@@ -36,12 +37,8 @@ return new class extends Migration
                 });
         }
 
-        Schema::table('contacts', function (Blueprint $table) {
-            $table->dropUnique(['normalized_phone', 'dedup_week', 'marketing_channel']);
-        });
-
         if ($driver === 'sqlite') {
-            DB::unprepared(<<<'SQL'
+            ResumableChannelSchema::trigger(<<<'SQL'
 CREATE TRIGGER contacts_reserve_phone BEFORE INSERT ON contacts
 BEGIN
     SELECT CASE WHEN NEW.normalized_phone IS NULL OR NEW.normalized_phone = '' OR NEW.created_at IS NULL
@@ -54,7 +51,7 @@ BEGIN
 END
 SQL);
         } else {
-            DB::unprepared(<<<'SQL'
+            ResumableChannelSchema::trigger(<<<'SQL'
 CREATE TRIGGER contacts_reserve_phone BEFORE INSERT ON contacts FOR EACH ROW
 BEGIN
     DECLARE previous_registration DATETIME;
@@ -73,10 +70,19 @@ BEGIN
 END
 SQL);
         }
+        // Keep registration protection installed throughout a resumed upgrade.
+        foreach (Schema::getIndexes('contacts') as $index) {
+            if ($index['unique'] && $index['columns'] === ['normalized_phone', 'dedup_week', 'marketing_channel']) {
+                Schema::table('contacts', fn (Blueprint $table) => $table->dropUnique($index['name']));
+            }
+        }
     }
 
     public function down(): void
     {
+        if (DB::table('contact_phone_reservations')->exists()) {
+            throw new RuntimeException('Global registration evidence exists; rollback would erase duplicate protection. Use reviewed roll-forward.');
+        }
         // Restore first: if valid rolling registrations conflict, rollback fails without losing protection.
         Schema::table('contacts', function (Blueprint $table) {
             $table->unique(['normalized_phone', 'dedup_week', 'marketing_channel']);

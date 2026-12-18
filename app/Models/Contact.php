@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\PhoneNumber;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -42,16 +43,61 @@ class Contact extends Model
 
     public function scopeActiveToplokerTeam(Builder $query, User $user): Builder
     {
+        return $query->activeTeamStock($user);
+    }
+
+    public function scopeActiveTeamStock(Builder $query, User $user): Builder
+    {
         return $query->where('contacts.period_key', self::activePeriodKey())
             ->when(
-                $user->team_id,
-                fn (Builder $query) => $query->where('contacts.team_id', $user->team_id),
+                $user->isLeader() && $user->hasValidMarketingAssignment(),
+                fn (Builder $query) => $query->where('contacts.team_id', $user->stockTeamId()),
                 fn (Builder $query) => $query->whereRaw('1 = 0')
-            )
-            ->where(function (Builder $query): void {
-                $query->where('contacts.marketing_channel', User::MARKETING_CHANNEL_TOPLOKER)
-                    ->orWhereNull('contacts.marketing_channel');
-            });
+            );
+    }
+
+    public function scopeSharedContacted(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $q) => $q->where('contacts.is_contacted', true)
+            ->orWhereHas('contactChannelHistories', fn (Builder $history) => $history->where('is_contacted', true))
+            ->orWhereExists(fn ($q) => $q->selectRaw('1')->from('marketing_activities as a')
+                ->whereColumn('a.team_id', 'contacts.team_id')->whereColumn('a.normalized_phone', 'contacts.normalized_phone')->where('a.is_contacted', true)));
+    }
+
+    public function scopeSharedUncontacted(Builder $query): Builder
+    {
+        return $query->where('contacts.is_contacted', false)
+            ->where('contacts.status', self::STATUS_UNCONTACTED)->whereNull('contacts.contacted_at')->whereNull('contacts.contacted_by_leader_id')
+            ->whereDoesntHave('contactChannelHistories', fn (Builder $history) => $history->where('is_contacted', true))
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('marketing_activities as a')
+                ->whereColumn('a.team_id', 'contacts.team_id')->whereColumn('a.normalized_phone', 'contacts.normalized_phone')
+                ->where(fn ($q) => $q->where('a.is_contacted', true)->orWhere('a.review_required', true)));
+    }
+
+    public function scopeAvailableForCopy(Builder $query): Builder
+    {
+        return $query->sharedUncontacted()->whereNull('contacts.pending_copy_batch_id')->whereNotNull('contacts.normalized_phone')
+            ->whereColumn('contacts.phone', 'contacts.normalized_phone')
+            ->whereRaw('LENGTH(contacts.phone) = LENGTH(contacts.normalized_phone)')
+            ->where('contacts.normalized_phone', 'like', '62%')->whereRaw('LENGTH(contacts.normalized_phone) BETWEEN 10 AND 15')
+            ->whereRaw(DB::getDriverName() === 'sqlite' ? "contacts.normalized_phone NOT GLOB '*[^0-9]*'" : "contacts.normalized_phone NOT REGEXP '[^0-9]'")
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('team_contact_claims as claims')
+                ->whereColumn('claims.team_id', 'contacts.team_id')->whereColumn('claims.normalized_phone', 'contacts.normalized_phone'));
+    }
+
+    public function scopeWithSharedStatus(Builder $query): Builder
+    {
+        return $query->select('contacts.*')
+            ->selectSub(fn ($q) => $q->from('marketing_activities as a')->selectRaw('COUNT(*)')
+                ->whereColumn('a.original_contact_id', 'contacts.id')->where('a.source', 'clipboard_copy'), 'verified_copies')
+            ->selectSub(fn ($q) => $q->from('marketing_activities as a')->selectRaw('COUNT(*)')
+                ->whereColumn('a.team_id', 'contacts.team_id')->whereColumn('a.normalized_phone', 'contacts.normalized_phone')->where('a.review_required', true), 'legacy_review')
+            ->selectSub(fn ($q) => $q->from('marketing_activities as a')->selectRaw('COUNT(*)')
+                ->whereColumn('a.team_id', 'contacts.team_id')->whereColumn('a.normalized_phone', 'contacts.normalized_phone')->where('a.is_contacted', true), 'phone_contacted')
+            ->selectSub(fn ($q) => $q->from('team_contact_claims as claims')->selectRaw('COUNT(*)')
+                ->whereColumn('claims.team_id', 'contacts.team_id')->whereColumn('claims.normalized_phone', 'contacts.normalized_phone'), 'phone_claimed')
+            ->selectSub(fn ($q) => $q->from('team_contact_claims as claims')->selectRaw('COUNT(*)')
+                ->whereColumn('claims.team_id', 'contacts.team_id')->whereColumn('claims.normalized_phone', 'contacts.normalized_phone')->whereNull('completed_at'), 'phone_reserved');
     }
 
     /**
@@ -107,6 +153,15 @@ class Contact extends Model
 
     public function isContacted(): bool
     {
+        if ($this->phone_contacted) {
+            return true;
+        }
+        if (array_key_exists('channel_contacted', $this->attributes)) {
+            return (bool) $this->is_contacted || (bool) $this->channel_contacted;
+        }
+        if ($this->relationLoaded('contactChannelHistories')) {
+            return (bool) $this->is_contacted || $this->contactChannelHistories->contains('is_contacted', true);
+        }
         if (array_key_exists('is_contacted', $this->attributes)) {
             return (bool) $this->is_contacted;
         }
@@ -116,16 +171,54 @@ class Contact extends Model
 
     public function statusLabel(): string
     {
+        if ($this->requiresLegacyReview()) {
+            return 'Perlu tinjauan status lama (terkunci)';
+        }
+
         return $this->isContacted() ? 'Sudah Dihubungi' : 'Belum Dihubungi';
     }
 
-    public function applyStatus(User $user, string $status): void
+    public function isCanonicalPhone(): bool
     {
-        $this->update([
-            'status' => $status,
-            'status_updated_by' => $user->id,
-            'status_updated_at' => now(),
-        ]);
+        return PhoneNumber::isValid((string) $this->normalized_phone)
+            && PhoneNumber::normalize((string) $this->normalized_phone) === $this->normalized_phone
+            && $this->phone === $this->normalized_phone;
+    }
+
+    public function isReservedForCopy(): bool
+    {
+        return (bool) $this->pending_copy_batch_id || (bool) $this->phone_reserved;
+    }
+
+    /** The stock list and CSV use the same status precedence. */
+    public function stockStatusLabel(): string
+    {
+        if (! $this->isCanonicalPhone()) {
+            return 'Perlu verifikasi nomor lama';
+        }
+        if ($this->requiresLegacyReview()) {
+            return 'Perlu tinjauan status lama (terkunci)';
+        }
+        if ($this->isReservedForCopy()) {
+            return 'Sedang dicopy';
+        }
+        if ($this->phone_claimed && ! $this->isContacted()) {
+            return 'Nomor telah diklaim (terkunci)';
+        }
+
+        return $this->statusLabel();
+    }
+
+    public function requiresLegacyReview(): bool
+    {
+        if ($this->verified_copies) {
+            return false;
+        }
+
+        return (bool) $this->legacy_review
+            || ($this->status === self::STATUS_CONTACTED) !== (bool) $this->is_contacted
+            || (! $this->is_contacted && ($this->contacted_at !== null || $this->contacted_by_leader_id !== null))
+            || ($this->relationLoaded('contactChannelHistories') && $this->contactChannelHistories->contains(fn ($h) => (bool) $h->is_contacted !== (bool) $this->is_contacted));
     }
 
     protected function casts(): array
@@ -135,44 +228,6 @@ class Contact extends Model
             'status_updated_at' => 'datetime',
             'is_contacted' => 'boolean',
         ];
-    }
-
-    /**
-     * Update the Toploker-specific (legacy) contacted fields on this contact.
-     * Used when a Toploker leader marks a contact.
-     */
-    public function setIsContacted(User $user, bool $isContacted): void
-    {
-        $this->update([
-            'is_contacted' => $isContacted,
-            'status' => $isContacted ? self::STATUS_CONTACTED : self::STATUS_UNCONTACTED,
-            'status_updated_by' => $user->id,
-            'status_updated_at' => now(),
-            'contacted_at' => $isContacted ? now() : null,
-            'contacted_by_leader_id' => $isContacted ? $user->id : null,
-        ]);
-
-        // Also write to channel history for consistency
-        ContactChannelHistory::setContactedForChannel($this, $user, $isContacted, User::MARKETING_CHANNEL_TOPLOKER);
-    }
-
-    /**
-     * Mark this contact as contacted/uncontacted for a specific marketing channel.
-     * For Toploker: also updates the legacy is_contacted field.
-     * For Topmatch/KerjaMalam: only writes to contact_channel_histories.
-     */
-    public function setChannelContacted(User $user, bool $isContacted): void
-    {
-        $channel = $user->marketing_channel ?? User::MARKETING_CHANNEL_TOPLOKER;
-
-        if ($channel === User::MARKETING_CHANNEL_TOPLOKER) {
-            $this->setIsContacted($user, $isContacted);
-
-            return;
-        }
-
-        // For special channels: only track in contact_channel_histories
-        ContactChannelHistory::setContactedForChannel($this, $user, $isContacted, $channel);
     }
 
     public function getWhatsappPhoneAttribute(): string

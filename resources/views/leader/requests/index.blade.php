@@ -4,7 +4,7 @@
             <h2 class="text-2xl font-semibold leading-tight text-slate-900">
                 Permintaan Nomor Antar Tim
             </h2>
-            <p class="mt-1 text-sm text-slate-600">Minta nomor ke tim lain. Semua Marketing Utama Toploker di tim tujuan dapat menyetujui atau menolak permintaan.</p>
+            <p class="mt-1 text-sm text-slate-600">Minta nomor ke tim lain. Marketing Utama dari semua channel di tim tujuan dapat menyetujui atau menolak permintaan.</p>
         </div>
     </x-slot>
 
@@ -26,7 +26,10 @@
 
             <div class="panel fade-in-up">
                 <h3 class="section-title">Buat Permintaan Baru</h3>
-                <p class="section-subtitle">Pilih tim sumber nomor setelah seluruh nomor timmu sudah ditangani.</p>
+                <p class="section-subtitle">Permintaan tersedia jika tidak ada stok tim yang siap dicopy. Nomor invalid, ditahan, atau sedang direservasi tetap terkunci dan tidak menghalangi permintaan.</p>
+                <p class="mt-2 text-sm">Siap dicopy: {{ $stockAvailability['available'] }}.
+                    Belum dihubungi tetapi belum siap dicopy: {{ max(0, $stockAvailability['uncontacted'] - $stockAvailability['available']) }}.
+                    Penugasan dan data bermasalah harus ditinjau Superadmin; tidak diperbaiki otomatis.</p>
 
                 <form class="mt-4 grid gap-4" method="POST" action="{{ route('leader.requests.store') }}">
                     @csrf

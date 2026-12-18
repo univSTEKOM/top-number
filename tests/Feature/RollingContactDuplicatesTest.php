@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Contact;
+use App\Models\Team;
 use App\Models\User;
 use App\Services\ContactImportService;
 use Illuminate\Database\QueryException;
@@ -63,7 +64,7 @@ class RollingContactDuplicatesTest extends TestCase
         Contact::query()->delete();
         $summary = app(ContactImportService::class)->importRows([
             ['phone' => '+62 812-3456-789', 'contact_name' => 'Company'],
-        ], ['input_by' => $user->id, 'marketing_channel' => 'topmatch']);
+        ], ['input_by' => $user->id, 'marketing_channel' => 'topmatch', 'team_id' => Team::create(['name' => 'Import'])->id]);
         $this->assertSame(0, $summary['created']);
         $this->assertSame(1, $summary['skipped_duplicate']);
     }

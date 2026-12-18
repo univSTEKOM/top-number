@@ -14,24 +14,25 @@ class ContactHistoryController extends Controller
     public function index(Request $request): View
     {
         $validated = $request->validate([
-            'q'              => ['nullable', 'string', 'max:100'],
+            'q' => ['nullable', 'string', 'max:100'],
             'archive_period' => ['nullable', 'string', 'max:7', 'regex:/^\d{4}-\d{2}$/'],
-            'leader_id'      => ['nullable', 'integer'],
-            'sub_leader_id'  => ['nullable', 'integer'],
-            'per_page'       => ['nullable', 'in:10,20,50,100'],
+            'leader_id' => ['nullable', 'integer'],
+            'sub_leader_id' => ['nullable', 'integer'],
+            'per_page' => ['nullable', 'in:10,20,50,100'],
         ]);
 
-        $q             = isset($validated['q']) ? trim((string) $validated['q']) : null;
+        $q = isset($validated['q']) ? trim((string) $validated['q']) : null;
         $archivePeriod = $validated['archive_period'] ?? null;
-        $leaderId      = isset($validated['leader_id']) ? (int) $validated['leader_id'] : null;
-        $subLeaderId   = isset($validated['sub_leader_id']) ? (int) $validated['sub_leader_id'] : null;
-        $perPage       = (int) ($validated['per_page'] ?? 20);
+        $leaderId = isset($validated['leader_id']) ? (int) $validated['leader_id'] : null;
+        $subLeaderId = isset($validated['sub_leader_id']) ? (int) $validated['sub_leader_id'] : null;
+        $perPage = (int) ($validated['per_page'] ?? 20);
 
-        $query = ContactHistory::query()
+        $query = ContactHistory::query()->withSharedStatus()
             ->with([
                 'subLeader:id,name',
                 'inputBy:id,name',
                 'leader:id,name',
+                'activities',
             ])
             ->orderByDesc('archive_period')
             ->orderByDesc('id');
@@ -80,16 +81,16 @@ class ContactHistoryController extends Controller
             ->pluck('archive_period');
 
         return view('superadmin.contact-histories.index', [
-            'histories'      => $histories,
-            'leaders'        => $leaders,
-            'subLeaders'     => $subLeaders,
+            'histories' => $histories,
+            'leaders' => $leaders,
+            'subLeaders' => $subLeaders,
             'archivePeriods' => $archivePeriods,
-            'filters'        => [
-                'q'              => $q,
+            'filters' => [
+                'q' => $q,
                 'archive_period' => $archivePeriod,
-                'leader_id'      => $leaderId,
-                'sub_leader_id'  => $subLeaderId,
-                'per_page'       => $perPage,
+                'leader_id' => $leaderId,
+                'sub_leader_id' => $subLeaderId,
+                'per_page' => $perPage,
             ],
         ]);
     }

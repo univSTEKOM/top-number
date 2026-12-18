@@ -15,18 +15,18 @@ class ContactHistoryController extends Controller
         $subLeader = auth()->user();
 
         $validated = $request->validate([
-            'q'              => ['nullable', 'string', 'max:100'],
+            'q' => ['nullable', 'string', 'max:100'],
             'archive_period' => ['nullable', 'string', 'max:7', 'regex:/^\d{4}-\d{2}$/'],
-            'per_page'       => ['nullable', 'in:10,20,50,100'],
+            'per_page' => ['nullable', 'in:10,20,50,100'],
         ]);
 
-        $q             = isset($validated['q']) ? trim((string) $validated['q']) : null;
+        $q = isset($validated['q']) ? trim((string) $validated['q']) : null;
         $archivePeriod = $validated['archive_period'] ?? null;
-        $perPage       = (int) ($validated['per_page'] ?? 20);
+        $perPage = (int) ($validated['per_page'] ?? 20);
 
         // Sub-leader sees only contacts they personally inputted
-        $query = ContactHistory::query()
-            ->where('sub_leader_id', $subLeader->id)
+        $query = ContactHistory::with('activities')->withSharedStatus()
+            ->whereRaw('COALESCE(input_by, sub_leader_id) = ?', [$subLeader->id])
             ->orderByDesc('archive_period')
             ->orderByDesc('id');
 
@@ -49,19 +49,19 @@ class ContactHistoryController extends Controller
 
         // Distinct archive periods for this sub-leader
         $archivePeriods = ContactHistory::query()
-            ->where('sub_leader_id', $subLeader->id)
+            ->whereRaw('COALESCE(input_by, sub_leader_id) = ?', [$subLeader->id])
             ->select('archive_period')
             ->distinct()
             ->orderByDesc('archive_period')
             ->pluck('archive_period');
 
         return view('subleader.contact-histories.index', [
-            'histories'      => $histories,
+            'histories' => $histories,
             'archivePeriods' => $archivePeriods,
-            'filters'        => [
-                'q'              => $q,
+            'filters' => [
+                'q' => $q,
                 'archive_period' => $archivePeriod,
-                'per_page'       => $perPage,
+                'per_page' => $perPage,
             ],
         ]);
     }

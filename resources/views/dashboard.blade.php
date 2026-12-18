@@ -48,9 +48,10 @@
                     </div>
                 </div>
             @elseif ($user->isLeader())
+                <p class="section-subtitle">Target hanya dari copy terkonfirmasi. Status lama tidak dihapus; lihat <a href="{{ route('leader.activities.index', ['source' => 'legacy_status']) }}">riwayat status lama</a>.</p>
                 <div class="stats-grid stagger {{ $user->isSpecialChannel() ? 'lg:grid-cols-3' : 'lg:grid-cols-4' }}">
                     <div class="stat-card fade-in-up">
-                        <p class="text-sm font-medium text-slate-500">Total Nomor Keseluruhan</p>
+                        <p class="text-sm font-medium text-slate-500">Stok Tim Bulan Aktif</p>
                         <p class="mt-2 text-3xl font-bold text-slate-900">{{ number_format($stats['contacts'] ?? 0) }}</p>
                     </div>
                     <div class="stat-card fade-in-up">
@@ -72,11 +73,11 @@
                 <div class="panel fade-in-up">
                     <h3 class="section-title">Sambutan Marketing Utama</h3>
                     <p class="section-subtitle">
-                        Pantau progres tim kamu dari metrik utama. Tracking "sudah dihubungi" akan aktif setelah fitur follow-up ditambahkan.
+                        Pantau progres tim kamu dari metrik utama. Status stok berlaku bersama untuk semua channel. Target harian dihitung dari copy terkonfirmasi.
                     </p>
                     <div class="mt-5 flex flex-wrap gap-3">
                         <a href="{{ route('leader.contacts.index') }}" class="btn-main">Lihat Rekap Nomor</a>
-                        @if (!$user->isSpecialChannel())
+                        @if ($user->stockTeamId())
                             <a href="{{ route('leader.requests.index') }}" class="btn-subtle">Permintaan Nomor</a>
                         @endif
                     </div>
@@ -91,15 +92,15 @@
                                 <canvas id="mainDailyChart" width="800" height="320"></canvas>
                             </div>
                             <div class="mt-4 space-y-2 text-sm text-slate-700">
-                                <p>Total nomor yang diinput asisten toploker: <strong>{{ $stats['contacts'] }}</strong></p>
-                                <p>Sudah kamu hubungi: <strong>{{ $mainTargetData['contacted'] }}</strong></p>
+                                <p>Total stok tim: <strong>{{ $stats['contacts'] }}</strong></p>
+                                <p>Copy kamu hari ini: <strong>{{ $mainTargetData['contacted'] }}</strong></p>
                                 <p>Sisa target: <strong>{{ $mainTargetData['remaining'] }}</strong></p>
                             </div>
                         </div>
 
                         <div class="panel fade-in-up">
                             <h3 class="section-title">Progres Target Sesama Marketing ({{ $user->marketingChannelLabel() }})</h3>
-                            <p class="section-subtitle">Jumlah nomor yang dihubungi <strong>hari ini</strong> oleh masing-masing marketing utama channel {{ $user->marketingChannelLabel() }}, dibandingkan target harian {{ $user->getDailyTarget() }} nomor.</p>
+                            <p class="section-subtitle">Jumlah copy terkonfirmasi <strong>hari ini</strong> oleh marketing utama dalam tim dan channel {{ $user->marketingChannelLabel() }}, dibandingkan target harian {{ $user->getDailyTarget() }} nomor.</p>
                             <div class="mt-4" id="assistantProgressContainer">
                                 <canvas id="assistantProgressChart" width="800" height="320"></canvas>
                             </div>
@@ -115,14 +116,14 @@
                             </div>
                             <div class="mt-4 space-y-2 text-sm text-slate-700">
                                 <p>Total kontak tim: <strong>{{ $stats['contacts'] }}</strong></p>
-                                <p>Sudah kamu hubungi: <strong>{{ $mainTargetData['contacted'] }}</strong></p>
+                                <p>Copy kamu hari ini: <strong>{{ $mainTargetData['contacted'] }}</strong></p>
                                 <p>Sisa target: <strong>{{ $mainTargetData['remaining'] }}</strong></p>
                             </div>
                         </div>
 
                         <div class="panel fade-in-up">
-                            <h3 class="section-title">Grafik Harian Asisten Marketing</h3>
-                            <p class="section-subtitle">Jumlah input nomor tim asisten marketing per hari, dengan garis target harian.</p>
+                            <h3 class="section-title">Grafik Input Harian Tim</h3>
+                            <p class="section-subtitle">Seluruh input tim, termasuk Superadmin dan input lama. Garis acuan adalah target satu asisten, bukan target gabungan tim.</p>
                             <div class="mt-4">
                                 <canvas id="assistantDailyChart" width="600" height="320"></canvas>
                             </div>
@@ -152,11 +153,17 @@
                         <p class="mt-2 text-3xl font-bold text-slate-900">{{ $stats['contacts'] }}</p>
                     </div>
                     <div class="stat-card fade-in-up">
-                        <p class="text-sm font-medium text-slate-500">Rata-rata / Asisten Marketing</p>
+                        <p class="text-sm font-medium text-slate-500">Rata-rata Input / Akun Asisten Aktif (Aktif + Arsip)</p>
                         <p class="mt-2 text-3xl font-bold text-slate-900">{{ $stats['avg_per_sub_leader'] }}</p>
                     </div>
                 </div>
 
+                <div class="panel"><h3 class="section-title">Status historis yang dipertahankan</h3>
+                    <a href="{{ route('superadmin.activities.index', ['source' => 'legacy_status']) }}">{{ $meta['legacy_activity_count'] ?? 0 }} bukti status lama</a>
+                    <table class="table-clean"><thead><tr><th>Bulan</th><th>Copy terkonfirmasi</th><th>Status lama</th></tr></thead><tbody>
+                    @foreach ($monthlyTotalsData as $row)<tr><td>{{ $row['label'] }}</td><td>{{ $row['contacted_total'] }}</td><td>{{ $row['legacy_total'] ?? 0 }}</td></tr>@endforeach
+                    </tbody></table>
+                </div>
                 <div class="grid gap-6 lg:grid-cols-2">
                     <div class="panel fade-in-up">
                         <h3 class="section-title">Ringkasan Sistem</h3>
@@ -243,7 +250,11 @@
                     <div class="panel fade-in-up">
                         <div>
                             <h3 class="section-title">Diagram Perbandingan Antar Tim</h3>
-                            <p class="section-subtitle">Bandingkan performa tim berdasarkan Marketing Utama dan sub-leader di bawahnya.</p>
+                            <p class="section-subtitle">Kelompok nomor menurut bulan input {{ $selectedMonth }}: total, status bersama sudah/belum dihubungi (termasuk invalid atau reservasi). Copy terkonfirmasi pada bulan aktivitas ditampilkan terpisah; bukan selisih total stok.</p>
+                            <form method="GET" class="mt-2">
+                                @foreach (request()->except('leader_chart_month') as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
+                                <label>Bulan input / akhir rekap <input type="month" name="leader_chart_month" value="{{ $selectedMonth }}" required></label><button class="btn-subtle">Terapkan</button>
+                            </form>
                         </div>
                         <div class="mt-4" id="teamComparisonChartContainer">
                             <canvas id="teamComparisonChart" width="600" height="320"></canvas>
@@ -254,7 +265,7 @@
                         <div class="flex items-center justify-between">
                             <div>
                                 <h3 class="section-title">Diagram Perbandingan Antar Asisten Marketing</h3>
-                                <p class="section-subtitle">Bandingkan total nomor, sudah dihubungi, dan belum dihubungi untuk setiap sub leader.</p>
+                                <p class="section-subtitle">Nomor yang diinput pada tanggal terpilih per asisten, dengan status bersama tercatat saat ini. Bukan kredit target copy asisten.</p>
                             </div>
                             <form method="GET" action="{{ route('dashboard') }}" class="flex items-center gap-2">
                                 @foreach(request()->except('sub_leader_chart_date') as $key => $value)
@@ -274,7 +285,7 @@
                     <div class="panel fade-in-up">
                         <div>
                             <h3 class="section-title">Grafik Total Per Bulan</h3>
-                            <p class="section-subtitle">Total nomor yang sudah dihubungi semua leader dan total nomor yang diinput semua sub leader per bulan (12 bulan terakhir).</p>
+                            <p class="section-subtitle">Copy terkonfirmasi dan seluruh input nomor dalam 12 bulan hingga {{ $selectedMonth }}. Bukti status lama tersedia terpisah di Riwayat Aktivitas Marketing.</p>
                         </div>
                         <div class="mt-4" id="monthlyTotalsChartContainer">
                             <canvas id="monthlyTotalsChart" width="600" height="320"></canvas>
@@ -353,6 +364,11 @@
                                     borderColor: 'rgba(239, 68, 68, 1)',
                                     borderWidth: 1,
                                 },
+                                ...(canvasId === 'teamComparisonChart' ? [{
+                                    label: 'Copy terkonfirmasi (bulan aktivitas)',
+                                    data: data.map(item => item.copies),
+                                    backgroundColor: 'rgba(139, 92, 246, 0.5)',
+                                }] : []),
                             ],
                         },
                         options: {
@@ -539,7 +555,7 @@
                                         borderWidth: 1,
                                     },
                                     {
-                                        label: 'Total Input Nomor (Semua Sub Leader)',
+                                        label: 'Total Input Nomor (Semua Penginput)',
                                         data: monthlyTotalsData.map(item => item.input_total),
                                         backgroundColor: 'rgba(59, 130, 246, 0.5)',
                                         borderColor: 'rgba(59, 130, 246, 1)',
@@ -697,16 +713,16 @@
                 }
 
                 if (dailyLabels.length && assistantDailyData.length) {
-                    renderBarChart('assistantDailyChart', 'Grafik Harian Asisten Marketing', dailyLabels, [
+                    renderBarChart('assistantDailyChart', 'Grafik Input Harian Tim', dailyLabels, [
                         {
-                            label: 'Input Harian',
+                            label: 'Seluruh Input Tim',
                             data: assistantDailyData,
                             backgroundColor: 'rgba(16, 185, 129, 0.75)',
                             borderColor: 'rgba(5, 150, 105, 1)',
                             borderWidth: 1,
                         },
                         {
-                            label: 'Target Harian',
+                            label: 'Acuan Target Satu Asisten',
                             data: assistantDailyTargetData,
                             backgroundColor: 'rgba(59, 130, 246, 0.35)',
                             borderColor: 'rgba(59, 130, 246, 1)',

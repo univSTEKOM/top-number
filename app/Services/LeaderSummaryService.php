@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Contact;
+use App\Models\MarketingActivity;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 
@@ -11,15 +12,15 @@ class LeaderSummaryService
     /**
      * Populate leader collection with summary attributes.
      *
-     * "Sudah Dihubungi" counts use contacted_by_leader_id so multiple leaders
-     * on the same team are tracked separately.
+     * Copy counts use immutable activity actor/channel/date attribution.
+     * Legacy status evidence remains available in the separate activity report.
      *
      * "Input Terakhir" uses team_id join because sub-leaders input contacts for
      * the whole team without a direct leader_id on each row.
      *
-     * @param Collection<int, User> $leaders
-     * @param array{period:string,start_date:?string,end_date:?string} $filters
-     * @param array{q:?string,status:string,per_page:int} $uiFilters
+     * @param  Collection<int, User>  $leaders
+     * @param  array{period:string,start_date:?string,end_date:?string}  $filters
+     * @param  array{q:?string,status:string,per_page:int}  $uiFilters
      * @return Collection<int, User>
      */
     public function populateSummaries(Collection $leaders, array $filters, array $uiFilters): Collection
@@ -29,10 +30,11 @@ class LeaderSummaryService
         $latestInputRows = $this->queryLatestInput($filters, $uiFilters);
 
         foreach ($leaders as $leader) {
-            $todayRow = $todayContactedRows->get($leader->id);
+            $key = $leader->id.':'.$leader->effectiveMarketingChannel().':'.$leader->team_id;
+            $todayRow = $todayContactedRows->get($key);
             $leader->setAttribute('contacted_contacts_count', (int) ($todayRow->today_contacted_count ?? 0));
 
-            $monthlyRow = $monthlyContactedRows->get($leader->id);
+            $monthlyRow = $monthlyContactedRows->get($key);
             $leader->setAttribute('contacted_contacts_monthly_count', (int) ($monthlyRow->monthly_contacted_count ?? 0));
 
             $latestRow = $latestInputRows->get($leader->id);
@@ -44,34 +46,23 @@ class LeaderSummaryService
 
     private function queryTodayContacted(): \Illuminate\Support\Collection
     {
-        return Contact::query()
-            ->where('period_key', Contact::activePeriodKey())
-            ->whereNotNull('contacted_by_leader_id')
-            ->where('is_contacted', true)
-            ->whereDate('status_updated_at', now()->toDateString())
-            ->selectRaw('contacted_by_leader_id as leader_id, COUNT(*) as today_contacted_count')
-            ->groupBy('contacted_by_leader_id')
-            ->get()
-            ->keyBy('leader_id');
+        return MarketingActivity::where('source', 'clipboard_copy')->where('is_contacted', true)
+            ->where(fn ($q) => $q->whereNotNull('actor_id')->orWhereNotNull('user_id'))->whereDate('occurred_at', today())
+            ->selectRaw('COALESCE(actor_id, user_id) as historical_actor_id, marketing_channel, team_id, COUNT(*) as today_contacted_count')->groupBy('historical_actor_id', 'marketing_channel', 'team_id')->get()
+            ->keyBy(fn ($row) => $row->historical_actor_id.':'.$row->marketing_channel.':'.$row->team_id);
     }
 
     private function queryMonthlyContacted(): \Illuminate\Support\Collection
     {
-        return Contact::query()
-            ->where('period_key', Contact::activePeriodKey())
-            ->whereNotNull('contacted_by_leader_id')
-            ->where('is_contacted', true)
-            ->whereYear('status_updated_at', now()->year)
-            ->whereMonth('status_updated_at', now()->month)
-            ->selectRaw('contacted_by_leader_id as leader_id, COUNT(*) as monthly_contacted_count')
-            ->groupBy('contacted_by_leader_id')
-            ->get()
-            ->keyBy('leader_id');
+        return MarketingActivity::where('source', 'clipboard_copy')->where('is_contacted', true)
+            ->where(fn ($q) => $q->whereNotNull('actor_id')->orWhereNotNull('user_id'))->whereBetween('occurred_at', [now()->startOfMonth(), now()->endOfMonth()])
+            ->selectRaw('COALESCE(actor_id, user_id) as historical_actor_id, marketing_channel, team_id, COUNT(*) as monthly_contacted_count')->groupBy('historical_actor_id', 'marketing_channel', 'team_id')->get()
+            ->keyBy(fn ($row) => $row->historical_actor_id.':'.$row->marketing_channel.':'.$row->team_id);
     }
 
     /**
-     * @param array{period:string,start_date:?string,end_date:?string} $filters
-     * @param array{q:?string,status:string,per_page:int} $uiFilters
+     * @param  array{period:string,start_date:?string,end_date:?string}  $filters
+     * @param  array{q:?string,status:string,per_page:int}  $uiFilters
      */
     private function queryLatestInput(array $filters, array $uiFilters): \Illuminate\Support\Collection
     {

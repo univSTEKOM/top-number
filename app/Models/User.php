@@ -4,18 +4,21 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 #[Fillable(['name', 'email', 'password', 'role', 'leader_id', 'team_id', 'marketing_channel'])]
 #[Hidden(['password', 'remember_token'])]
 /**
- * @mixin \Illuminate\Database\Eloquent\Builder
+ * @mixin Builder
  */
 class User extends Authenticatable
 {
@@ -23,18 +26,25 @@ class User extends Authenticatable
     use HasFactory, Notifiable;
 
     public const ROLE_SUPERADMIN = 'superadmin';
-    public const ROLE_LEADER     = 'leader';
+
+    public const ROLE_LEADER = 'leader';
+
     public const ROLE_SUB_LEADER = 'sub_leader';
 
     // Marketing channels
-    public const MARKETING_CHANNEL_TOPLOKER   = 'toploker';
-    public const MARKETING_CHANNEL_TOPMATCH   = 'topmatch';
+    public const MARKETING_CHANNEL_TOPLOKER = 'toploker';
+
+    public const MARKETING_CHANNEL_TOPMATCH = 'topmatch';
+
     public const MARKETING_CHANNEL_KERJA_MALAM = 'kerja_malam';
 
     // Daily targets per role/channel
-    public const TARGET_LEADER      = 300;
-    public const TARGET_SUB_LEADER  = 150;
-    public const TARGET_TOPMATCH    = 200;
+    public const TARGET_LEADER = 300;
+
+    public const TARGET_SUB_LEADER = 150;
+
+    public const TARGET_TOPMATCH = 200;
+
     public const TARGET_KERJA_MALAM = 200;
 
     /**
@@ -51,15 +61,37 @@ class User extends Authenticatable
         ];
     }
 
+    /** Legacy null is explicitly Toploker; other unknown values never inherit it. */
+    public function effectiveMarketingChannel(): string
+    {
+        return $this->marketing_channel ?? self::MARKETING_CHANNEL_TOPLOKER;
+    }
+
+    public function hasValidMarketingAssignment(): bool
+    {
+        if ($this->isLeader()) {
+            return in_array($this->effectiveMarketingChannel(), self::allMarketingChannels(), true)
+                && $this->stockTeamId() !== null && Team::whereKey($this->stockTeamId())->exists();
+        }
+        if ($this->isSubLeader()) {
+            $ids = $this->inputTeamIds();
+
+            return in_array($this->effectiveMarketingChannel(), [self::MARKETING_CHANNEL_TOPLOKER, self::MARKETING_CHANNEL_TOPMATCH], true)
+                && count($ids) > 0 && Team::whereIn('id', $ids)->count() === count($ids);
+        }
+
+        return false;
+    }
+
     /**
      * Human-readable label for this user's marketing channel.
      */
     public function marketingChannelLabel(): string
     {
         return match ($this->marketing_channel) {
-            self::MARKETING_CHANNEL_TOPMATCH   => 'Topmatch',
+            self::MARKETING_CHANNEL_TOPMATCH => 'Topmatch',
             self::MARKETING_CHANNEL_KERJA_MALAM => 'Kerja Malam',
-            default                             => 'Toploker',
+            default => 'Toploker',
         };
     }
 
@@ -69,9 +101,9 @@ class User extends Authenticatable
     public function getDailyTarget(): int
     {
         return match ($this->marketing_channel) {
-            self::MARKETING_CHANNEL_TOPMATCH   => self::TARGET_TOPMATCH,
+            self::MARKETING_CHANNEL_TOPMATCH => self::TARGET_TOPMATCH,
             self::MARKETING_CHANNEL_KERJA_MALAM => self::TARGET_KERJA_MALAM,
-            default                             => self::TARGET_LEADER,
+            default => self::TARGET_LEADER,
         };
     }
 
@@ -93,11 +125,25 @@ class User extends Authenticatable
     }
 
     /**
-     * True for Topmatch and Kerja Malam leaders (special channels without sub-leaders).
+     * Presentation helper only; stock authorization is always team-based.
      */
     public function isSpecialChannel(): bool
     {
         return $this->isTopmatch() || $this->isKerjaMalam();
+    }
+
+    /** Leaders have one stock-owning team; team_user describes assistant input assignments. */
+    public function stockTeamId(): ?int
+    {
+        return $this->isLeader() && $this->team_id ? (int) $this->team_id : null;
+    }
+
+    public function inputTeamIds(): array
+    {
+        $ids = DB::table('team_user')->where('user_id', $this->id)->orderBy('team_id')->pluck('team_id')->map(fn ($id) => (int) $id)->unique()->values()->all();
+
+        // Preserve explicitly assigned primary teams on older assistant accounts.
+        return $ids ?: ($this->team_id ? [(int) $this->team_id] : []);
     }
 
     /**
@@ -109,7 +155,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
-            'password'          => 'hashed',
+            'password' => 'hashed',
         ];
     }
 
@@ -128,7 +174,7 @@ class User extends Authenticatable
         return $this->belongsTo(Team::class, 'team_id');
     }
 
-    public function teams(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    public function teams(): BelongsToMany
     {
         return $this->belongsToMany(Team::class, 'team_user')->withTimestamps();
     }

@@ -29,34 +29,12 @@ class ContactHistoryController extends Controller
         $subLeaderId = isset($validated['sub_leader_id']) ? (int) $validated['sub_leader_id'] : null;
         $perPage = (int) ($validated['per_page'] ?? 20);
 
-        $query = ContactHistory::query()
-            ->with(['subLeader:id,name', 'inputBy:id,name'])
+        $query = ContactHistory::query()->withSharedStatus()
+            ->with(['subLeader:id,name', 'inputBy:id,name', 'activities'])
             ->orderByDesc('archive_period')
             ->orderByDesc('id');
 
-        // Scope by role/channel:
-        // Toploker leader → only contacts belonging to their team and toploker channel
-        // Topmatch leader → contacts belonging to topmatch channel
-        // Kerja Malam → contacts entered through subleaders
-        if ($user->isToploker()) {
-            if ($user->team_id) {
-                $query->where('team_id', $user->team_id)
-                    ->where(function ($q) {
-                        $q->where('marketing_channel', User::MARKETING_CHANNEL_TOPLOKER)
-                            ->orWhereNull('marketing_channel');
-                    });
-            } else {
-                $query->whereRaw('1 = 0');
-            }
-        } elseif ($user->isTopmatch()) {
-            $query->where(function (Builder $q): void {
-                $q->where('marketing_channel', User::MARKETING_CHANNEL_TOPMATCH)
-                    ->orWhereNotNull('sub_leader_id');
-            });
-        } else {
-            // Other special channels: all contacts that had a sub_leader
-            $query->whereNotNull('sub_leader_id');
-        }
+        $query->where('team_id', $user->stockTeamId() ?? 0);
 
         // Search by name or phone
         if ($q !== null && $q !== '') {
@@ -80,27 +58,11 @@ class ContactHistoryController extends Controller
 
         $histories = $query->paginate($perPage)->withQueryString();
 
-        // Sub-leaders dropdown
-        $subLeaders = collect();
-        if ($user->isToploker() && $user->team_id) {
-            $subLeaders = User::where('role', User::ROLE_SUB_LEADER)
-                ->where('team_id', $user->team_id)
-                ->orderBy('name')
-                ->get(['id', 'name']);
-        } elseif ($user->isTopmatch()) {
-            $subLeaders = User::where('role', User::ROLE_SUB_LEADER)
-                ->orderBy('name')
-                ->get(['id', 'name']);
-        }
-
-        // Distinct archive periods
-        $archivePeriods = ContactHistory::query()
-            ->when($user->isToploker() && $user->team_id, fn ($q) => $q->where('team_id', $user->team_id))
-            ->when($user->isTopmatch(), fn ($q) => $q->where(function (Builder $sq): void {
-                $sq->where('marketing_channel', User::MARKETING_CHANNEL_TOPMATCH)
-                    ->orWhereNotNull('sub_leader_id');
-            }))
-            ->when(! $user->isToploker() && ! $user->isTopmatch(), fn ($q) => $q->whereNotNull('sub_leader_id'))
+        $subLeaders = User::where('role', User::ROLE_SUB_LEADER)
+            ->where(fn ($q) => $q->whereHas('teams', fn ($q) => $q->where('teams.id', $user->stockTeamId() ?? 0))
+                ->orWhere(fn ($q) => $q->whereDoesntHave('teams')->where('team_id', $user->stockTeamId() ?? 0)))
+            ->orderBy('name')->get(['id', 'name']);
+        $archivePeriods = ContactHistory::where('team_id', $user->stockTeamId() ?? 0)
             ->select('archive_period')
             ->distinct()
             ->orderByDesc('archive_period')
@@ -110,7 +72,7 @@ class ContactHistoryController extends Controller
             'histories' => $histories,
             'subLeaders' => $subLeaders,
             'archivePeriods' => $archivePeriods,
-            'isToploker' => $user->isToploker(),
+            'isToploker' => true,
             'channelLabel' => $user->marketingChannelLabel(),
             'filters' => [
                 'q' => $q,

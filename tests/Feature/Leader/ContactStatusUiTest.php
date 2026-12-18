@@ -12,7 +12,7 @@ class ContactStatusUiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_leader_contacts_page_shows_explicit_save_status_button(): void
+    public function test_leader_contacts_page_offers_selected_and_single_copy_instead_of_manual_status(): void
     {
         $team = Team::create(['name' => 'Tim UI Status']);
 
@@ -43,8 +43,9 @@ class ContactStatusUiTest extends TestCase
             ->get(route('leader.contacts.index'));
 
         $response->assertOk()
-            ->assertSee('contact-status-select')
-            ->assertSee('contact-status-save')
-            ->assertSee('Save Status');
+            ->assertSee('copy-selection')
+            ->assertSee('copy-one')
+            ->assertSee('Copy nomor terpilih')
+            ->assertDontSee('contact-status-save');
     }
 }

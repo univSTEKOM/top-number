@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'contact_id',
@@ -33,11 +35,11 @@ class ContactHistory extends Model
     protected function casts(): array
     {
         return [
-            'contacted_at'       => 'datetime',
-            'status_updated_at'  => 'datetime',
-            'archived_at'        => 'datetime',
+            'contacted_at' => 'datetime',
+            'status_updated_at' => 'datetime',
+            'archived_at' => 'datetime',
             'original_created_at' => 'datetime',
-            'is_contacted'       => 'boolean',
+            'is_contacted' => 'boolean',
         ];
     }
 
@@ -68,6 +70,36 @@ class ContactHistory extends Model
 
     public function statusLabel(): string
     {
-        return $this->is_contacted ? 'Sudah Dihubungi' : 'Belum Dihubungi';
+        if ($this->requiresLegacyReview()) {
+            return 'Perlu tinjauan status lama';
+        }
+
+        return $this->isSharedContacted()
+            ? 'Sudah Dihubungi / bukti tersimpan' : 'Belum Dihubungi';
+    }
+
+    public function isSharedContacted(): bool
+    {
+        return (bool) $this->is_contacted || (bool) $this->phone_contacted
+            || ($this->relationLoaded('activities') && $this->activities->contains('is_contacted', true));
+    }
+
+    public function requiresLegacyReview(): bool
+    {
+        return (bool) $this->legacy_review || ($this->status === Contact::STATUS_CONTACTED) !== (bool) $this->is_contacted;
+    }
+
+    public function scopeWithSharedStatus(Builder $query): Builder
+    {
+        return $query->select('contact_histories.*')
+            ->selectSub(fn ($q) => $q->from('marketing_activities as a')->selectRaw('COUNT(*)')
+                ->whereColumn('a.team_id', 'contact_histories.team_id')->whereColumn('a.normalized_phone', 'contact_histories.normalized_phone')->where('a.is_contacted', true), 'phone_contacted')
+            ->selectSub(fn ($q) => $q->from('marketing_activities as a')->selectRaw('COUNT(*)')
+                ->whereColumn('a.team_id', 'contact_histories.team_id')->whereColumn('a.normalized_phone', 'contact_histories.normalized_phone')->where('a.review_required', true), 'legacy_review');
+    }
+
+    public function activities(): HasMany
+    {
+        return $this->hasMany(MarketingActivity::class, 'original_contact_id', 'contact_id');
     }
 }

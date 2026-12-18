@@ -12,7 +12,7 @@ class ContactStatusTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_leader_can_update_contact_status_via_patch(): void
+    public function test_direct_status_patch_cannot_bypass_confirmed_copy(): void
     {
         $team = Team::create(['name' => 'Tim Status']);
 
@@ -44,20 +44,14 @@ class ContactStatusTest extends TestCase
                 'status' => 'contacted',
             ]);
 
-        $response->assertOk()
-            ->assertJson([
-                'ok' => true,
-                'status' => 'contacted',
-                'label' => 'Sudah Dihubungi',
-            ]);
-
+        $response->assertConflict();
         $contact->refresh();
-        $this->assertSame(Contact::STATUS_CONTACTED, $contact->status);
-        $this->assertSame($leader->id, $contact->status_updated_by);
-        $this->assertNotNull($contact->status_updated_at);
+        $this->assertSame(Contact::STATUS_UNCONTACTED, $contact->status);
+        $this->assertNull($contact->status_updated_by);
+        $this->assertNull($contact->status_updated_at);
     }
 
-    public function test_leader_can_reset_status_to_uncontacted(): void
+    public function test_direct_status_patch_cannot_reopen_contacted_stock(): void
     {
         $team = Team::create(['name' => 'Tim Reset']);
 
@@ -90,10 +84,10 @@ class ContactStatusTest extends TestCase
                 'status' => 'uncontacted',
             ]);
 
-        $response->assertOk();
+        $response->assertConflict();
 
         $contact->refresh();
-        $this->assertSame(Contact::STATUS_UNCONTACTED, $contact->status);
+        $this->assertSame(Contact::STATUS_CONTACTED, $contact->status);
         $this->assertSame($leader->id, $contact->status_updated_by);
         $this->assertNotNull($contact->status_updated_at);
     }

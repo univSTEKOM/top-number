@@ -253,6 +253,12 @@
                                             <span class="font-medium text-slate-800">
                                                 {{ $history->contact_name ?? '—' }}
                                             </span>
+                                            <details><summary class="text-xs">Bukti aktivitas</summary>
+                                                <p class="text-xs">Status asli: {{ $history->is_contacted ? 'Sudah Dihubungi' : 'Belum Dihubungi' }}</p>
+                                                @foreach ($history->activities as $activity)
+                                                    <p class="text-xs">{{ $activity->actor_name ?? 'Tidak diketahui' }} ? {{ $activity->marketing_channel }} ? {{ $activity->source === 'clipboard_copy' ? 'Copy' : 'Status lama' }} ? {{ $activity->is_contacted ? 'Sudah' : 'Belum' }} ? {{ $activity->occurred_at?->format('d M Y H:i') ?? 'Waktu tidak diketahui' }}</p>
+                                                @endforeach
+                                            </details>
                                         </td>
                                         <td class="py-3 pr-4">
                                             {{-- Phone number with text-selection disabled for privacy --}}
@@ -267,7 +273,9 @@
                                             {{ $history->inputBy?->name ?? $history->subLeader?->name ?? '—' }}
                                         </td>
                                         <td class="py-3 pr-4">
-                                            @if ($history->is_contacted)
+                                            @if ($history->requiresLegacyReview())
+                                                <span>Perlu tinjauan status lama</span>
+                                            @elseif ($history->isSharedContacted())
                                                 <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">
                                                     <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                                                     Sudah Dihubungi

@@ -8,8 +8,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'contact_id',
+    'original_contact_id',
     'marketing_channel',
     'marketing_user_id',
+    'original_marketing_user_id',
     'is_contacted',
     'contacted_at',
     'status_updated_by',
@@ -20,9 +22,9 @@ class ContactChannelHistory extends Model
     protected function casts(): array
     {
         return [
-            'contacted_at'     => 'datetime',
+            'contacted_at' => 'datetime',
             'status_updated_at' => 'datetime',
-            'is_contacted'     => 'boolean',
+            'is_contacted' => 'boolean',
         ];
     }
 
@@ -52,13 +54,15 @@ class ContactChannelHistory extends Model
     ): self {
         return static::updateOrCreate(
             [
-                'contact_id'        => $contact->id,
+                'contact_id' => $contact->id,
                 'marketing_channel' => $channel,
             ],
             [
                 'marketing_user_id' => $user->id,
-                'is_contacted'      => $isContacted,
-                'contacted_at'      => $isContacted ? now() : null,
+                'original_contact_id' => $contact->id,
+                'original_marketing_user_id' => $user->id,
+                'is_contacted' => $isContacted,
+                'contacted_at' => $isContacted ? now() : null,
                 'status_updated_by' => $user->id,
                 'status_updated_at' => now(),
             ]
@@ -68,7 +72,7 @@ class ContactChannelHistory extends Model
     /**
      * Bulk mark contacts as contacted for a specific channel.
      *
-     * @param array<int> $contactIds
+     * @param  array<int>  $contactIds
      */
     public static function bulkMarkContactedForChannel(
         array $contactIds,
@@ -80,13 +84,15 @@ class ContactChannelHistory extends Model
         foreach ($contactIds as $contactId) {
             static::updateOrCreate(
                 [
-                    'contact_id'        => $contactId,
+                    'contact_id' => $contactId,
                     'marketing_channel' => $channel,
                 ],
                 [
                     'marketing_user_id' => $user->id,
-                    'is_contacted'      => true,
-                    'contacted_at'      => $now,
+                    'original_contact_id' => $contactId,
+                    'original_marketing_user_id' => $user->id,
+                    'is_contacted' => true,
+                    'contacted_at' => $now,
                     'status_updated_by' => $user->id,
                     'status_updated_at' => $now,
                 ]

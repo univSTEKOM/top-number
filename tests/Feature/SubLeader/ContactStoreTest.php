@@ -203,8 +203,7 @@ class ContactStoreTest extends TestCase
                 'city' => 'Bekasi',
             ]);
 
-        $response->assertRedirect();
-        $response->assertSessionHasErrors('phone');
+        $response->assertForbidden();
         $this->assertEquals(0, Contact::count());
     }
 }

@@ -52,7 +52,7 @@ class NumberRequest extends Model
     {
         return $this->isPending()
             && $user->isLeader()
-            && $user->isToploker()
+            && $user->hasValidMarketingAssignment()
             && $user->team_id
             && $this->requester_team_id
             && $this->recipient_team_id

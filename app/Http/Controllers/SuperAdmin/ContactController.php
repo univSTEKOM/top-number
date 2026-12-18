@@ -8,14 +8,11 @@ use App\Models\User;
 use App\Services\ContactFilter;
 use App\Services\LeaderSummaryService;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class ContactController extends Controller
 {
-    public function __construct(private LeaderSummaryService $leaderSummaryService)
-    {
-    }
+    public function __construct(private LeaderSummaryService $leaderSummaryService) {}
 
     public function index(Request $request): View
     {
@@ -39,8 +36,8 @@ class ContactController extends Controller
             ? $leaders->where('id', $selectedLeaderId)->values()
             : $leaders;
 
-        $contactsQuery = Contact::query()
-            ->with(['leader:id,name', 'subLeader:id,name', 'inputBy:id,name,role'])
+        $contactsQuery = Contact::query()->withSharedStatus()
+            ->with(['leader:id,name', 'subLeader:id,name', 'inputBy:id,name,role', 'contactChannelHistories'])
             ->where('period_key', Contact::activePeriodKey())
             ->latest();
         ContactFilter::applyDateFilter($contactsQuery, $filters);

@@ -203,15 +203,15 @@
             </div>
 
             <div class="panel fade-in-up">
-                <h3 class="section-title">Ringkasan Per Marketing Utama</h3>
+                <h3 class="section-title">Ringkasan Penugasan Akun Saat Ini</h3><p>Copy hanya untuk channel dan tim akun saat ini; riwayat penugasan sebelumnya tidak dipindahkan ke channel baru. Filter daftar berlaku pada tanggal input stok. <a href="{{ route('superadmin.activities.index') }}">Laporan historis termasuk akun dihapus, berdasarkan tanggal copy dan snapshot penugasan</a>.</p>
                 <div class="table-wrap mt-4">
                     <table class="table-clean w-full text-sm">
                         <thead>
                             <tr class="text-slate-600 text-xs uppercase tracking-wide">
                                 <th class="text-left py-2">No</th>
                                 <th class="text-left py-2">Marketing Utama</th>
-                                <th class="text-right py-2">Sudah Dihubungi (Hari Ini)</th>
-                                <th class="text-right py-2">Dihubungi Bulan Ini</th>
+                                <th class="text-right py-2">Copy Terkonfirmasi (Hari Ini)</th>
+                                <th class="text-right py-2">Copy Terkonfirmasi Bulan Ini</th>
                                 <th class="text-left py-2">Input Terakhir</th>
                             </tr>
                         </thead>
@@ -266,11 +266,11 @@
                                     <td>
                                         @if ($contact->isContacted())
                                             <span class="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
-                                                Sudah Dihubungi
+                                                {{ $contact->stockStatusLabel() }}
                                             </span>
                                         @else
                                             <span class="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">
-                                                Belum Dihubungi
+                                                {{ $contact->stockStatusLabel() }}
                                             </span>
                                         @endif
                                     </td>

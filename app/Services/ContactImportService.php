@@ -46,8 +46,8 @@ class ContactImportService
         $requireCity = (bool) ($context['require_city'] ?? false);
 
         $teamIds = $context['team_ids'] ?? (isset($context['team_id']) ? [$context['team_id']] : []);
-        if (empty($teamIds) && $marketingChannel === User::MARKETING_CHANNEL_TOPLOKER) {
-            throw new \InvalidArgumentException('team_ids or team_id must be provided for Toploker channel.');
+        if (empty($teamIds)) {
+            throw new \InvalidArgumentException('team_ids or team_id must be provided for every channel.');
         }
 
         $skippedInvalid = 0;

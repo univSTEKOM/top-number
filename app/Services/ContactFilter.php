@@ -8,9 +8,7 @@ use Illuminate\Http\Request;
 
 final class ContactFilter
 {
-    private function __construct()
-    {
-    }
+    private function __construct() {}
 
     /**
      * @return array{period: string, start_date: string|null, end_date: string|null}
@@ -56,11 +54,13 @@ final class ContactFilter
 
         if ($period === '7d') {
             $query->where('created_at', '>=', now()->subDays(6)->startOfDay());
+
             return;
         }
 
         if ($period === '30d') {
             $query->where('created_at', '>=', now()->subDays(29)->startOfDay());
+
             return;
         }
 
@@ -70,6 +70,7 @@ final class ContactFilter
 
             if ($startDate && $endDate) {
                 $query->whereBetween('created_at', [$startDate, $endDate]);
+
                 return;
             }
 
@@ -84,7 +85,7 @@ final class ContactFilter
     }
 
     /**
-     * @param bool $includeLeaderSearch Whether to search by leader name (omit when already scoped to one leader)
+     * @param  bool  $includeLeaderSearch  Whether to search by leader name (omit when already scoped to one leader)
      */
     public static function applyListFilters(Builder $query, array $uiFilters, bool $includeLeaderSearch = true): void
     {
@@ -108,11 +109,11 @@ final class ContactFilter
         }
 
         if (($uiFilters['status'] ?? 'all') === 'contacted') {
-            $query->where('is_contacted', true);
+            $query->sharedContacted();
         }
 
         if (($uiFilters['status'] ?? 'all') === 'uncontacted') {
-            $query->where('is_contacted', false);
+            $query->sharedUncontacted();
         }
     }
 }

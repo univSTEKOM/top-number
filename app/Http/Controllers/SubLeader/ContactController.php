@@ -22,7 +22,7 @@ class ContactController extends Controller
         $isTopmatch = $subLeader->isTopmatch();
         $periodKey = Contact::activePeriodKey();
 
-        $query = Contact::where('sub_leader_id', $subLeader->id)
+        $query = Contact::whereRaw('COALESCE(input_by, sub_leader_id) = ?', [$subLeader->id])
             ->where('period_key', $periodKey);
 
         if ($isTopmatch) {
@@ -35,7 +35,7 @@ class ContactController extends Controller
         }
 
         $contactsCount = (clone $query)->count();
-        $target = $subLeader->TARGET_SUB_LEADER;
+        $target = User::TARGET_SUB_LEADER;
 
         return view('subleader.contacts.index', [
             'contacts' => $query->latest()->paginate(20),
@@ -59,153 +59,43 @@ class ContactController extends Controller
 
     private function storeTopmatch(Request $request, User $subLeader): RedirectResponse
     {
-        $hasBatch = $request->filled('entries');
-
-        if (! $hasBatch) {
+        $teamIds = $subLeader->inputTeamIds();
+        if (! $teamIds) {
+            return back()->withErrors(['phone' => 'Akun belum memiliki tim. Hubungi superadmin untuk assign tim.'])->withInput();
+        }
+        $rows = [];
+        if ($request->filled('entries')) {
+            $request->validate(['entries' => ['required', 'string', 'max:1000000']]);
+            foreach (preg_split('/\r\n|\r|\n/', trim($request->string('entries')->toString())) ?: [] as $line) {
+                if (trim($line) === '') {
+                    continue;
+                }
+                $parts = preg_split('/[,;|]/', trim($line), 2);
+                $rows[] = ['contact_name' => trim($parts[0] ?? ''), 'phone' => trim($parts[1] ?? '')];
+            }
+        } else {
             $validated = $request->validate([
                 'company_name' => ['required', 'string', 'min:2', 'max:255'],
                 'phone' => ['required', 'string', 'max:255'],
-            ], [
-                'company_name.required' => 'Nama perusahaan wajib diisi.',
-                'company_name.min' => 'Nama perusahaan minimal 2 karakter.',
-                'phone.required' => 'Nomor telepon wajib diisi.',
             ]);
-
-            $rawPhone = trim($validated['phone']);
-            if (! PhoneNumber::isValid($rawPhone)) {
-                return back()
-                    ->withErrors(['phone' => PhoneNumber::validationMessage()])
-                    ->withInput();
+            if (! PhoneNumber::isValid($validated['phone'])) {
+                return back()->withErrors(['phone' => PhoneNumber::validationMessage()])->withInput();
             }
-
-            $normalizedPhone = PhoneNumber::normalize($rawPhone);
-            $dedupWeekKey = Contact::activeDedupWeekKey();
-
-            $duplicateExists = Contact::query()
-                ->recentlyRegistered()
-                ->where('normalized_phone', $normalizedPhone)
-                ->exists();
-
-            if ($duplicateExists) {
-                return back()
-                    ->withErrors(['phone' => 'Nomor telepon ini sudah diinput dalam 7 hari terakhir.'])
-                    ->withInput();
-            }
-
-            $created = Contact::bulkInsertIgnoringDuplicates([[
-                'contact_name' => trim($validated['company_name']),
-                'phone' => $normalizedPhone,
-                'normalized_phone' => $normalizedPhone,
-                'period_key' => Contact::activePeriodKey(),
-                'dedup_week' => $dedupWeekKey,
-                'marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH,
-                'team_id' => null,
-                'sub_leader_id' => $subLeader->id,
-                'input_by' => $subLeader->id,
-                'leader_id' => $subLeader->leader_id ?? null,
-                'status' => Contact::STATUS_UNCONTACTED,
-            ]]);
-
-            if (! $created) {
-                return back()->withErrors(['phone' => 'Nomor telepon ini sudah diinput dalam 7 hari terakhir.'])->withInput();
-            }
-
-            return back()->with('success', 'Kontak Topmatch berhasil disimpan.');
+            $rows[] = ['contact_name' => $validated['company_name'], 'phone' => $validated['phone']];
+        }
+        $summary = app(ContactImportService::class)->importRows($rows, [
+            'marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH,
+            'require_company_name' => true,
+            'team_ids' => $teamIds,
+            'input_by' => $subLeader->id,
+            'sub_leader_id' => $subLeader->id,
+            'leader_id' => null,
+        ]);
+        if (! $request->filled('entries') && $summary['skipped_duplicate']) {
+            return back()->withErrors(['phone' => 'Nomor telepon ini sudah diinput dalam 7 hari terakhir.'])->withInput();
         }
 
-        $rawLines = preg_split('/\r\n|\r|\n/', trim($request->string('entries')->toString())) ?: [];
-        $parsedEntries = [];
-        $invalidCount = 0;
-
-        foreach ($rawLines as $line) {
-            $line = trim($line);
-            if ($line === '') {
-                continue;
-            }
-
-            $parts = preg_split('/[,;|]/', $line, 2);
-            if (count($parts) < 2) {
-                $invalidCount++;
-
-                continue;
-            }
-
-            $companyName = trim($parts[0]);
-            $rawPhone = trim($parts[1]);
-
-            if ($companyName === '' || mb_strlen($companyName) > 255 || ! PhoneNumber::isValid($rawPhone)) {
-                $invalidCount++;
-
-                continue;
-            }
-
-            $normalizedPhone = PhoneNumber::normalize($rawPhone);
-            if ($normalizedPhone === null) {
-                $invalidCount++;
-
-                continue;
-            }
-
-            $parsedEntries[] = [
-                'company_name' => $companyName,
-                'phone' => $normalizedPhone,
-            ];
-        }
-
-        if (empty($parsedEntries)) {
-            return back()
-                ->withErrors(['entries' => 'Format baris tidak valid. Pastikan setiap baris berisi: Nama Perusahaan, Nomor HP.'])
-                ->withInput();
-        }
-
-        $dedupWeekKey = Contact::activeDedupWeekKey();
-        $phonesToCheck = array_column($parsedEntries, 'phone');
-
-        $existingNormalized = Contact::query()
-            ->recentlyRegistered()
-            ->whereIn('normalized_phone', $phonesToCheck)
-            ->pluck('normalized_phone')
-            ->flip();
-
-        $batchPhones = [];
-        $rowsToInsert = [];
-        $skippedDuplicate = 0;
-
-        foreach ($parsedEntries as $entry) {
-            $normalizedPhone = $entry['phone'];
-
-            if (isset($existingNormalized[$normalizedPhone]) || isset($batchPhones[$normalizedPhone])) {
-                $skippedDuplicate++;
-
-                continue;
-            }
-
-            $rowsToInsert[] = [
-                'contact_name' => $entry['company_name'],
-                'phone' => $normalizedPhone,
-                'normalized_phone' => $normalizedPhone,
-                'period_key' => Contact::activePeriodKey(),
-                'dedup_week' => $dedupWeekKey,
-                'marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH,
-                'team_id' => null,
-                'sub_leader_id' => $subLeader->id,
-                'input_by' => $subLeader->id,
-                'leader_id' => $subLeader->leader_id ?? null,
-                'status' => Contact::STATUS_UNCONTACTED,
-            ];
-
-            $batchPhones[$normalizedPhone] = true;
-        }
-
-        $created = Contact::bulkInsertIgnoringDuplicates($rowsToInsert);
-        $skippedDuplicate += count($rowsToInsert) - $created;
-
-        $total = count($parsedEntries) + $invalidCount;
-
-        return back()->with(
-            'success',
-            "Input massal Topmatch selesai. Total: {$total}, Berhasil: {$created}, Duplikat: {$skippedDuplicate}, Tidak valid: {$invalidCount}."
-        );
+        return back()->with('success', "Input Topmatch selesai. Berhasil: {$summary['created']}, Duplikat: {$summary['skipped_duplicate']}, Tidak valid: {$summary['skipped_invalid']}.");
     }
 
     private function storeToploker(Request $request, User $subLeader): RedirectResponse
@@ -231,7 +121,7 @@ class ContactController extends Controller
             ]);
         }
 
-        $teamIds = $subLeader->teams()->pluck('teams.id')->toArray();
+        $teamIds = $subLeader->inputTeamIds();
 
         if (empty($teamIds)) {
             return back()
@@ -349,6 +239,10 @@ class ContactController extends Controller
 
         $subLeader = auth()->user();
 
+        if (! $subLeader->inputTeamIds()) {
+            return back()->withErrors(['file' => 'Akun belum memiliki tim. Hubungi superadmin untuk assign tim.']);
+        }
+
         if ($subLeader->isTopmatch()) {
             try {
                 $rows = $contactImportService->extractRows($request->file('file'));
@@ -363,10 +257,10 @@ class ContactController extends Controller
             $summary = $contactImportService->importRows($rows, [
                 'marketing_channel' => User::MARKETING_CHANNEL_TOPMATCH,
                 'require_company_name' => true,
-                'team_ids' => [],
+                'team_ids' => $subLeader->inputTeamIds(),
                 'input_by' => $subLeader->id,
                 'sub_leader_id' => $subLeader->id,
-                'leader_id' => $subLeader->leader_id ?? null,
+                'leader_id' => null,
             ]);
 
             return back()->with(
@@ -375,7 +269,7 @@ class ContactController extends Controller
             );
         }
 
-        $teamIds = $subLeader->teams()->pluck('teams.id')->toArray();
+        $teamIds = $subLeader->inputTeamIds();
 
         if (empty($teamIds)) {
             return back()->withErrors([

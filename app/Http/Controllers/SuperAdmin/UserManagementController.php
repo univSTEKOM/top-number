@@ -4,6 +4,7 @@ namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Contact;
+use App\Models\ContactCopyBatch;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\ContactImportService;
@@ -12,10 +13,13 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class UserManagementController extends Controller
 {
@@ -54,11 +58,12 @@ class UserManagementController extends Controller
 
         $subLeadersTopmatch = User::where('role', User::ROLE_SUB_LEADER)
             ->where('marketing_channel', User::MARKETING_CHANNEL_TOPMATCH)
-            ->with(['leader:id,name'])
+            ->with(['leader:id,name', 'teams'])
             ->orderBy('name')
             ->get();
 
         return view('superadmin.users.index', [
+            'invalidChannelLeaders' => User::where('role', User::ROLE_LEADER)->whereNotNull('marketing_channel')->whereNotIn('marketing_channel', User::allMarketingChannels())->orderBy('name')->get(),
             'leaders' => $leadersToploker,          // Toploker marketing utama
             'leadersTopmatch' => $leadersTopmatch,          // Topmatch marketing utama
             'leadersKerjaMalam' => $leadersKerjaMalam,        // Kerja Malam marketing utama
@@ -88,15 +93,7 @@ class UserManagementController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'password' => ['required', 'string', 'min:8'],
-            'marketing_channel' => ['required', Rule::in(User::allMarketingChannels())],
-            'team_id' => [
-                // Team is required only for Toploker channel
-                Rule::when(
-                    $request->input('marketing_channel') === User::MARKETING_CHANNEL_TOPLOKER,
-                    ['required', Rule::exists('teams', 'id')],
-                    ['nullable', Rule::exists('teams', 'id')]
-                ),
-            ],
+            ...$this->leaderAssignmentRules(),
         ]);
 
         User::create([
@@ -124,13 +121,7 @@ class UserManagementController extends Controller
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')],
             'password' => ['required', 'string', 'min:8'],
             'marketing_channel' => ['required', Rule::in([User::MARKETING_CHANNEL_TOPLOKER, User::MARKETING_CHANNEL_TOPMATCH])],
-            'team_ids' => [
-                Rule::when(
-                    $request->input('marketing_channel') === User::MARKETING_CHANNEL_TOPLOKER,
-                    ['required', 'array'],
-                    ['nullable', 'array']
-                ),
-            ],
+            'team_ids' => ['required', 'array', 'min:1'],
             'team_ids.*' => [Rule::exists('teams', 'id')],
             'leader_id' => [
                 Rule::when(
@@ -147,12 +138,12 @@ class UserManagementController extends Controller
             'email' => $validated['email'],
             'password' => bcrypt($validated['password']),
             'role' => User::ROLE_SUB_LEADER,
-            'team_id' => $channel === User::MARKETING_CHANNEL_TOPLOKER ? ($validated['team_ids'][0] ?? null) : null,
+            'team_id' => $validated['team_ids'][0],
             'leader_id' => $channel === User::MARKETING_CHANNEL_TOPMATCH ? ($validated['leader_id'] ?? null) : null,
             'marketing_channel' => $channel,
         ]);
 
-        if ($channel === User::MARKETING_CHANNEL_TOPLOKER && ! empty($validated['team_ids'])) {
+        if (! empty($validated['team_ids'])) {
             $user->teams()->sync($validated['team_ids']);
         }
 
@@ -163,27 +154,39 @@ class UserManagementController extends Controller
 
     public function assignTeam(Request $request, User $user): RedirectResponse
     {
-        $validated = $request->validate([
-            'team_id' => ['nullable', Rule::exists('teams', 'id')],
-            'team_ids' => ['nullable', 'array'],
-            'team_ids.*' => [Rule::exists('teams', 'id')],
-            'leader_id' => ['nullable', Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', User::ROLE_LEADER))],
-        ]);
-
-        if ($user->isTopmatch() && array_key_exists('leader_id', $validated)) {
-            $user->update(['leader_id' => $validated['leader_id']]);
-
-            return back()->with('success', 'Marketing Utama berhasil diperbarui.');
-        }
-
-        if ($request->has('team_ids')) {
-            $user->teams()->sync($validated['team_ids'] ?? []);
-            $user->update(['team_id' => $validated['team_ids'][0] ?? null]);
+        abort_unless($user->isLeader() || $user->isSubLeader(), 403);
+        if ($user->isLeader()) {
+            $validated = $request->validate(['team_id' => ['required', Rule::exists('teams', 'id')], 'marketing_channel' => ['sometimes', 'required', Rule::in(User::allMarketingChannels())]]);
+            DB::transaction(function () use ($user, $validated): void {
+                $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+                if (ContactCopyBatch::where('user_id', $locked->id)->unresolved()->exists()) {
+                    throw ValidationException::withMessages(['team_id' => 'Selesaikan reservasi copy sebelum mengubah tim atau channel.']);
+                }
+                $assignment = $validated + ['marketing_channel' => $locked->marketing_channel ?? User::MARKETING_CHANNEL_TOPLOKER];
+                $assignment = Validator::make($assignment, $this->leaderAssignmentRules())->validate();
+                $locked->update($assignment);
+            });
         } else {
-            $user->update(['team_id' => $validated['team_id']]);
+            $validated = $request->validate([
+                'team_ids' => ['required', 'array', 'min:1'],
+                'team_ids.*' => ['required', 'integer', 'distinct', Rule::exists('teams', 'id')],
+                'leader_id' => ['nullable', Rule::exists('users', 'id')->where(fn ($q) => $q->where('role', User::ROLE_LEADER)->where('marketing_channel', $user->marketing_channel))],
+            ]);
+            DB::transaction(function () use ($user, $validated): void {
+                $user->teams()->sync($validated['team_ids']);
+                $user->update(['team_id' => $validated['team_ids'][0], 'leader_id' => $validated['leader_id'] ?? null]);
+            });
         }
 
-        return back()->with('success', 'Tim berhasil diubah.');
+        return back()->with('success', 'Penugasan tim diperbarui. Kepemilikan kontak lama tidak diubah.');
+    }
+
+    private function leaderAssignmentRules(): array
+    {
+        return [
+            'team_id' => ['required', Rule::exists('teams', 'id')],
+            'marketing_channel' => ['required', Rule::in(User::allMarketingChannels())],
+        ];
     }
 
     public function importForm(): View
@@ -201,6 +204,16 @@ class UserManagementController extends Controller
             'leader_id' => ['nullable', Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', User::ROLE_LEADER))],
             'sub_leader_id' => ['nullable', Rule::exists('users', 'id')->where(fn ($query) => $query->where('role', User::ROLE_SUB_LEADER))],
         ]);
+
+        if (! empty($validated['leader_id'])) {
+            $leader = User::findOrFail($validated['leader_id']);
+            if ((int) $leader->team_id !== (int) $validated['team_id']) {
+                throw ValidationException::withMessages(['leader_id' => 'Marketing Utama bukan anggota tim tujuan.']);
+            }
+        }
+        if (! empty($validated['sub_leader_id']) && ! in_array((int) $validated['team_id'], User::findOrFail($validated['sub_leader_id'])->inputTeamIds(), true)) {
+            throw ValidationException::withMessages(['sub_leader_id' => 'Asisten tidak ditugaskan ke tim tujuan.']);
+        }
 
         try {
             $rows = $contactImportService->extractRows($request->file('file'));
@@ -269,18 +282,25 @@ class UserManagementController extends Controller
             return back()->withErrors(['user' => 'Hanya user marketing yang dapat dihapus.']);
         }
 
-        // If deleting a marketing utama (leader), detach it from its sub-leaders and contacts
-        if ($user->role === User::ROLE_LEADER) {
-            User::where('leader_id', $user->id)->update(['leader_id' => null]);
-            Contact::where('leader_id', $user->id)->update(['leader_id' => null]);
-        }
+        DB::transaction(function () use ($user): void {
+            $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if (ContactCopyBatch::where('user_id', $user->id)->unresolved()->exists()) {
+                throw ValidationException::withMessages(['user' => 'Selesaikan reservasi copy sebelum menghapus akun.']);
+            }
+            // If deleting a marketing utama (leader), detach it from its sub-leaders and contacts
+            if ($user->role === User::ROLE_LEADER) {
+                User::where('leader_id', $user->id)->update(['leader_id' => null]);
+                Contact::where('leader_id', $user->id)->update(['leader_id' => null]);
+            }
 
-        // If deleting an asisten marketing, detach it from contacts
-        if ($user->role === User::ROLE_SUB_LEADER) {
-            Contact::where('sub_leader_id', $user->id)->update(['sub_leader_id' => null]);
-        }
+            // If deleting an asisten marketing, detach it from contacts
+            if ($user->role === User::ROLE_SUB_LEADER) {
+                Contact::where('sub_leader_id', $user->id)->update(['sub_leader_id' => null]);
+            }
 
-        $user->delete();
+            $user->delete();
+
+        });
 
         if ($request->wantsJson()) {
             return response()->json([

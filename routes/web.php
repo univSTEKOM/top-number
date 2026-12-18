@@ -2,14 +2,18 @@
 
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Leader\ContactController as LeaderContactController;
+use App\Http\Controllers\Leader\ContactCopyController;
 use App\Http\Controllers\Leader\ContactHistoryController as LeaderContactHistoryController;
 use App\Http\Controllers\Leader\NumberRequestController as LeaderNumberRequestController;
+use App\Http\Controllers\MarketingActivityController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\SubLeader\ContactController as SubLeaderContactController;
 use App\Http\Controllers\SubLeader\ContactHistoryController as SubLeaderContactHistoryController;
 use App\Http\Controllers\SuperAdmin\ContactController as SuperAdminContactController;
 use App\Http\Controllers\SuperAdmin\ContactHistoryController as SuperAdminContactHistoryController;
+use App\Http\Controllers\SuperAdmin\CopyReservationController;
 use App\Http\Controllers\SuperAdmin\UserManagementController;
+use App\Http\Middleware\EnsureMarketingAssignment;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -17,7 +21,7 @@ Route::get('/', function () {
 });
 
 Route::get('/dashboard', DashboardController::class)
-    ->middleware(['auth'])
+    ->middleware(['auth', EnsureMarketingAssignment::class])
     ->name('dashboard');
 
 Route::middleware('auth')->group(function () {
@@ -31,8 +35,13 @@ Route::middleware(['auth', 'role:superadmin'])
     ->name('superadmin.')
     ->group(function (): void {
         Route::get('/users', [UserManagementController::class, 'index'])->name('users.index');
+        Route::get('/copy-batches', [CopyReservationController::class, 'index'])->name('copy-batches.index');
+        Route::get('/copy-batches/{batch}', [CopyReservationController::class, 'show'])->whereUuid('batch')->name('copy-batches.show');
+        Route::post('/copy-batches/{batch}/resolve', [CopyReservationController::class, 'resolve'])->whereUuid('batch')->middleware('throttle:copy-admin')->name('copy-batches.resolve');
         Route::get('/contacts', [SuperAdminContactController::class, 'index'])->name('contacts.index');
         Route::get('/history', [SuperAdminContactHistoryController::class, 'index'])->name('history.index');
+        Route::get('/activities', [MarketingActivityController::class, 'index'])->name('activities.index');
+        Route::get('/activities/export', [MarketingActivityController::class, 'export'])->name('activities.export');
         Route::get('/import', [UserManagementController::class, 'importForm'])->name('import');
         Route::post('/import', [UserManagementController::class, 'import'])->name('import.store');
         Route::post('/leaders', [UserManagementController::class, 'storeLeader'])->name('leaders.store');
@@ -46,23 +55,31 @@ Route::middleware(['auth', 'role:superadmin'])
             ->name('users.destroy');
     });
 
-Route::middleware(['auth', 'role:leader'])
+Route::middleware(['auth', 'role:leader', EnsureMarketingAssignment::class])
     ->prefix('leader')
     ->name('leader.')
     ->group(function (): void {
         Route::get('/contacts', [LeaderContactController::class, 'index'])->name('contacts.index');
+        Route::get('/contacts/copy/{batch}/state', [ContactCopyController::class, 'state'])->whereUuid('batch')->middleware('throttle:copy-complete')->name('contacts.copy.state');
+        Route::post('/contacts/copy/prepare', [ContactCopyController::class, 'prepare'])->middleware('throttle:copy-prepare')->name('contacts.copy.prepare');
+        Route::post('/contacts/copy/{batch}/attempts/start', [ContactCopyController::class, 'start'])->whereUuid('batch')->middleware('throttle:copy-attempt')->name('contacts.copy.start');
+        Route::post('/contacts/copy/{batch}/attempts/failed', [ContactCopyController::class, 'failed'])->whereUuid('batch')->middleware('throttle:copy-cancel')->name('contacts.copy.failed');
+        Route::post('/contacts/copy/{batch}/complete', [ContactCopyController::class, 'complete'])->whereUuid('batch')->middleware('throttle:copy-complete')->name('contacts.copy.complete');
+        Route::post('/contacts/copy/{batch}/cancel', [ContactCopyController::class, 'cancel'])->whereUuid('batch')->middleware('throttle:copy-cancel')->name('contacts.copy.cancel');
         Route::get('/contacts/export', [LeaderContactController::class, 'export'])->name('contacts.export');
         Route::get('/contacts/{contact}/whatsapp', [LeaderContactController::class, 'whatsapp'])->name('contacts.whatsapp');
         Route::patch('/contacts/{contact}/status', [LeaderContactController::class, 'updateStatus'])->name('contacts.status');
         Route::patch('/contacts/bulk-status', [LeaderContactController::class, 'bulkUpdateStatus'])->name('contacts.bulk-status');
         Route::get('/history', [LeaderContactHistoryController::class, 'index'])->name('history.index');
+        Route::get('/activities', [MarketingActivityController::class, 'index'])->name('activities.index');
+        Route::get('/activities/export', [MarketingActivityController::class, 'export'])->name('activities.export');
         Route::get('/requests', [LeaderNumberRequestController::class, 'index'])->name('requests.index');
         Route::post('/requests', [LeaderNumberRequestController::class, 'store'])->name('requests.store');
         Route::patch('/requests/{numberRequest}/approve', [LeaderNumberRequestController::class, 'approve'])->name('requests.approve');
         Route::patch('/requests/{numberRequest}/reject', [LeaderNumberRequestController::class, 'reject'])->name('requests.reject');
     });
 
-Route::middleware(['auth', 'role:sub_leader'])
+Route::middleware(['auth', 'role:sub_leader', EnsureMarketingAssignment::class])
     ->prefix('sub-leader')
     ->name('subleader.')
     ->group(function (): void {

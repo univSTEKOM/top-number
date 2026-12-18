@@ -85,8 +85,7 @@ class ContactImportTest extends TestCase
                 'file' => $file,
             ]);
 
-        $response->assertRedirect();
-        $response->assertSessionHasErrors('file');
+        $response->assertForbidden();
         $this->assertEquals(0, Contact::count());
     }
 

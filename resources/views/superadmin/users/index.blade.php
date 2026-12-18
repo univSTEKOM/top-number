@@ -15,6 +15,14 @@
 
     <div class="py-8">
         <div class="page-wrap space-y-6">
+            @if ($invalidChannelLeaders->isNotEmpty())
+                <div class="panel"><h3 class="section-title">Marketing Utama dengan Channel Tidak Valid</h3>
+                    <p>Akses marketing ditahan. Periksa relasi aktual dan pilih penugasan sah; tidak ada pemetaan otomatis.</p>
+                    @foreach ($invalidChannelLeaders as $leader)<p>{{ $leader->name }} (#{{ $leader->id }}), channel tersimpan: {{ $leader->marketing_channel }}</p>
+                        <x-leader-assignment-form :leader="$leader" :teams="$teams" />
+                    @endforeach
+                </div>
+            @endif
             @if (session('success'))
                 <div class="status-success fade-in-up">{{ session('success') }}</div>
             @endif
@@ -54,15 +62,13 @@
                         <div>
                             <x-input-label for="leader_marketing_channel" value="Channel Marketing" />
                             <select id="leader_marketing_channel" name="marketing_channel" class="mt-1 block w-full" x-model="channel" required>
-                                <option value="toploker">Toploker</option>
-                                <option value="topmatch">Topmatch</option>
-                                <option value="kerja_malam">Kerja Malam</option>
+                                @foreach (\App\Models\User::allMarketingChannels() as $channelValue)<option value="{{ $channelValue }}">{{ match ($channelValue) { 'topmatch' => 'Topmatch', 'kerja_malam' => 'Kerja Malam', default => 'Toploker' } }}</option>@endforeach
                             </select>
                         </div>
-                        <div x-show="channel === 'toploker'">
-                            <x-input-label for="leader_team_id" value="Pilih Tim (Toploker)" />
+                        <div>
+                            <x-input-label for="leader_team_id" value="Pilih Tim Pemilik Stok" />
                             <select id="leader_team_id" name="team_id" class="mt-1 block w-full"
-                                    :required="channel === 'toploker'">
+                                    required>
                                 <option value="">-- Pilih Tim --</option>
                                 @foreach ($teams as $team)
                                     <option value="{{ $team->id }}">{{ $team->name }}</option>
@@ -103,8 +109,8 @@
                                 <option value="topmatch">Topmatch</option>
                             </select>
                         </div>
-                        <div x-show="channel === 'toploker'">
-                            <x-input-label for="sub_team_id" value="Pilih Tim (Toploker)" />
+                        <div>
+                            <x-input-label for="sub_team_id" value="Pilih Tim Pemilik Stok" />
                             <div x-data="{
                                 open: false,
                                 options: [
@@ -142,7 +148,7 @@
                                     </div>
                                 </div>
                                 
-                                <select name="team_ids[]" multiple :required="channel === 'toploker'" class="absolute opacity-0 h-0 w-0 pointer-events-none" tabindex="-1">
+                                <select name="team_ids[]" multiple required class="absolute opacity-0 h-0 w-0 pointer-events-none" tabindex="-1">
                                     <template x-for="option in options" :key="option.value">
                                         <option :value="option.value" :selected="selected.includes(option.value)"></option>
                                     </template>
@@ -224,17 +230,7 @@
                                     <td>{{ $leader->team?->name ?? '-' }}</td>
                                     <td>{{ $leader->sub_leaders_count }}</td>
                                     <td>
-                                        <form class="flex gap-2" method="POST" action="{{ route('superadmin.users.assign-team', $leader) }}">
-                                            @csrf
-                                            @method('PATCH')
-                                            <select name="team_id" class="text-sm">
-                                                <option value="">-- Tidak ada --</option>
-                                                @foreach ($teams as $team)
-                                                    <option value="{{ $team->id }}" @selected($leader->team_id === $team->id)>{{ $team->name }}</option>
-                                                @endforeach
-                                            </select>
-                                            <button class="btn-subtle px-3 py-2 text-xs">Update</button>
-                                        </form>
+                                        <x-leader-assignment-form :leader="$leader" :teams="$teams" />
                                     </td>
                                     <td class="text-right">
                                         <div class="flex justify-end gap-2">
@@ -302,7 +298,7 @@
                     </span>
                     <h3 class="section-title mb-0">Daftar Marketing Utama Topmatch</h3>
                 </div>
-                <p class="mt-1 text-xs text-slate-500">Marketing Utama Topmatch dapat melihat semua nomor. Status hubungi hanya tercatat di channel Topmatch.</p>
+                <p class="mt-1 text-xs text-slate-500">Marketing Utama Topmatch hanya menggunakan stok timnya. Status stok terkunci bersama; target dicatat pada pelaku dan channel copy.</p>
                 <div class="table-wrap mt-4 !overflow-visible">
                     <table class="table-clean">
                         <thead>
@@ -316,7 +312,9 @@
                         <tbody data-colspan="4">
                             @forelse ($leadersTopmatch as $leader)
                                 <tr data-user-row="leader-{{ $leader->id }}">
-                                    <td>{{ $leader->name }}</td>
+                                    <td>{{ $leader->name }}
+    <x-leader-assignment-form :leader="$leader" :teams="$teams" />
+</td>
                                     <td>{{ $leader->email }}</td>
                                     <td>{{ number_format(\App\Models\User::TARGET_TOPMATCH) }} nomor/hari</td>
                                     <td class="text-right">
@@ -385,7 +383,7 @@
                     </span>
                     <h3 class="section-title mb-0">Daftar Marketing Utama Kerja Malam</h3>
                 </div>
-                <p class="mt-1 text-xs text-slate-500">Marketing Utama Kerja Malam dapat melihat semua nomor. Status hubungi hanya tercatat di channel Kerja Malam.</p>
+                <p class="mt-1 text-xs text-slate-500">Marketing Utama Kerja Malam hanya menggunakan stok timnya. Status stok terkunci bersama; target dicatat pada pelaku dan channel copy.</p>
                 <div class="table-wrap mt-4 !overflow-visible">
                     <table class="table-clean">
                         <thead>
@@ -399,7 +397,9 @@
                         <tbody data-colspan="4">
                             @forelse ($leadersKerjaMalam as $leader)
                                 <tr data-user-row="leader-{{ $leader->id }}">
-                                    <td>{{ $leader->name }}</td>
+                                    <td>{{ $leader->name }}
+    <x-leader-assignment-form :leader="$leader" :teams="$teams" />
+</td>
                                     <td>{{ $leader->email }}</td>
                                     <td>{{ number_format(\App\Models\User::TARGET_KERJA_MALAM) }} nomor/hari</td>
                                     <td class="text-right">
@@ -639,7 +639,10 @@
                                         <form class="flex gap-2" method="POST" action="{{ route('superadmin.users.assign-team', $subLeader) }}">
                                             @csrf
                                             @method('PATCH')
-                                            <select name="leader_id" class="text-xs">
+                                            <select name="team_ids[]" multiple required aria-label="Tim input asisten">
+    @foreach ($teams as $team)<option value="{{ $team->id }}" @selected(in_array($team->id, $subLeader->inputTeamIds()))>{{ $team->name }}</option>@endforeach
+</select>
+<select name="leader_id" class="text-xs">
                                                 <option value="">-- Semua / Tidak Terikat --</option>
                                                 @foreach ($leadersTopmatch as $tmLeader)
                                                     <option value="{{ $tmLeader->id }}" @selected($subLeader->leader_id === $tmLeader->id)>{{ $tmLeader->name }}</option>
