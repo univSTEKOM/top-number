@@ -28,14 +28,17 @@ class ContactController extends Controller
                 ContactFilter::applyListFilters($q, $uiFilters, false);
             },
         ])->orderBy('name')->get();
-        $activities = MarketingActivity::where('team_id', $user->stockTeamId() ?? 0)
-            ->where('is_contacted', true)->whereNotNull('occurred_at')->orderBy('occurred_at')->get();
-        $monthly = $activities->groupBy(fn ($a) => $a->occurred_at->format('Y-m'))
-            ->map(fn ($rows, $month) => [
-                'label' => $month,
-                'count' => $rows->where('source', 'clipboard_copy')->count(),
-                'legacy' => $rows->where('source', 'legacy_status')->count(),
-            ])->values();
+        $monthly = MarketingActivity::where('team_id', $user->stockTeamId() ?? 0)
+            ->where('is_contacted', true)->whereNotNull('occurred_at')
+            ->selectRaw('SUBSTR(occurred_at, 1, 7) AS month_key')
+            ->selectRaw('COUNT(CASE WHEN source = ? THEN 1 END) AS confirmed_count', ['clipboard_copy'])
+            ->selectRaw('COUNT(CASE WHEN source = ? THEN 1 END) AS legacy_count', ['legacy_status'])
+            ->groupBy('month_key')->orderBy('month_key')->toBase()->get()
+            ->map(fn ($month) => [
+                'label' => $month->month_key,
+                'count' => (int) $month->confirmed_count,
+                'legacy' => (int) $month->legacy_count,
+            ]);
 
         return view('leader.contacts.index', [
             'contacts' => $query->with(['subLeader:id,name', 'inputBy:id,name', 'contactChannelHistories'])
