@@ -151,7 +151,10 @@ class MarketingStageTwoTest extends TestCase
         $month = now()->subMonthsNoOverflow(3)->format('Y-m');
         $this->actingAs($admin)->get(route('dashboard', ['leader_chart_month' => $month]))->assertOk()
             ->assertViewHas('monthlyTotalsData', fn ($rows) => $rows->last()['key'] === $month);
-        $this->get(route('dashboard'))->assertOk()->assertViewHas('teamComparisonData', function ($rows) use ($leader) {
+        $this->get(route('dashboard'))->assertOk()
+            ->assertViewHas('monthlyTotalsData', fn ($rows) => $rows->last()['input_total'] === 2
+                && $rows->last()['contacted_total'] === 1 && $rows->sum('contacted_total') === 1)
+            ->assertViewHas('teamComparisonData', function ($rows) use ($leader) {
             $row = $rows->firstWhere('team_id', $leader->team_id);
 
             return $row['total'] === 2 && $row['contacted'] === 1 && $row['uncontacted'] === 1 && $row['copies'] === 0;

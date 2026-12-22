@@ -158,12 +158,17 @@
                     </div>
                 </div>
 
-                <div class="panel"><h3 class="section-title">Rekap penyalinan nomor dan riwayat kontak per bulan</h3>
-                    <a href="{{ route('superadmin.activities.index', ['source' => 'legacy_status']) }}">{{ $meta['legacy_activity_count'] ?? 0 }} catatan dari riwayat kontak sebelumnya</a>
-                    <table class="table-clean"><thead><tr><th>Bulan</th><th>Nomor berhasil disalin</th><th>Tercatat sudah dihubungi (data lama)</th></tr></thead><tbody>
-                    @foreach ($monthlyTotalsData as $row)<tr><td>{{ $row['label'] }}</td><td>{{ $row['contacted_total'] }}</td><td>{{ $row['legacy_total'] ?? 0 }}</td></tr>@endforeach
-                    </tbody></table>
-                </div>
+                <section class="panel" aria-labelledby="monthly-recap-title">
+                    <h3 id="monthly-recap-title" class="section-title">Rekap nomor per bulan</h3>
+                    <p class="section-subtitle">Dikelompokkan menurut bulan input, termasuk nomor yang dihubungi kemudian.</p>
+                    <div id="monthlyRecapContainer" class="mt-4">
+                        <canvas id="monthlyRecapChart" width="960" height="320" role="img" aria-label="Rekap nomor per bulan">
+                            @foreach ($monthlyTotalsData as $month)
+                                {{ $month['label'] }}: {{ $month['input_total'] }} nomor diinput, {{ $month['contacted_total'] }} sudah dihubungi.
+                            @endforeach
+                        </canvas>
+                    </div>
+                </section>
                 <div class="grid gap-6 lg:grid-cols-2">
                     <div class="panel fade-in-up">
                         <h3 class="section-title">Ringkasan Sistem</h3>
@@ -282,15 +287,6 @@
                         </div>
                     </div>
 
-                    <div class="panel fade-in-up">
-                        <div>
-                            <h3 class="section-title">Grafik Total Per Bulan</h3>
-                            <p class="section-subtitle">Jumlah nomor yang berhasil disalin dan jumlah nomor yang dimasukkan selama 12 bulan hingga {{ $selectedMonth }}. Riwayat status kontak sebelumnya tersedia di Riwayat Aktivitas Marketing.</p>
-                        </div>
-                        <div class="mt-4" id="monthlyTotalsChartContainer">
-                            <canvas id="monthlyTotalsChart" width="600" height="320"></canvas>
-                        </div>
-                    </div>
                 </div>
             @endif
         </div>
@@ -303,8 +299,8 @@
                 'topmatchData' => $topmatchComparisonData ?? [],
                 'kerjaMalamData' => $kerjaMalamComparisonData ?? [],
                 'subLeaderData' => $subLeaderComparisonData ?? [],
+                'monthlyTotalsData' => $monthlyTotalsData,
                 'teamComparisonData' => $teamComparisonData ?? [],
-                'monthlyTotalsData' => $monthlyTotalsData ?? [],
                 'leaderChartDate' => $leaderChartDate ?? '',
                 'subLeaderChartDate' => $subLeaderChartDate ?? ''
             ]) !!}
@@ -321,7 +317,6 @@
                 const kerjaMalamData = dataStore.kerjaMalamData;
                 const subLeaderData = dataStore.subLeaderData;
                 const teamComparisonData = dataStore.teamComparisonData;
-                const monthlyTotalsData = dataStore.monthlyTotalsData;
                 const leaderMonthDisplay = new Date(dataStore.leaderChartDate).toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
                 const subLeaderMonthDisplay = new Date(dataStore.subLeaderChartDate).toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' });
 
@@ -338,13 +333,14 @@
                         return;
                     }
 
+                    const monthly = canvasId === 'monthlyRecapChart';
                     new Chart(canvas, {
                         type: 'bar',
                         data: {
                             labels: data.map(item => item.label),
                             datasets: [
                                 {
-                                    label: 'Total Nomor',
+                                    label: monthly ? 'Total nomor diinput' : 'Total Nomor',
                                     data: data.map(item => item.total),
                                     backgroundColor: 'rgba(59, 130, 246, 0.5)',
                                     borderColor: 'rgba(59, 130, 246, 1)',
@@ -357,13 +353,13 @@
                                     borderColor: 'rgba(34, 197, 94, 1)',
                                     borderWidth: 1,
                                 },
-                                {
+                                ...(monthly ? [] : [{
                                     label: 'Belum Dihubungi',
                                     data: data.map(item => item.uncontacted),
                                     backgroundColor: 'rgba(248, 113, 113, 0.5)',
                                     borderColor: 'rgba(239, 68, 68, 1)',
                                     borderWidth: 1,
-                                },
+                                }]),
                                 ...(canvasId === 'teamComparisonChart' ? [{
                                     label: 'Nomor berhasil disalin (bulan aktivitas)',
                                     data: data.map(item => item.copies),
@@ -373,6 +369,7 @@
                         },
                         options: {
                             responsive: true,
+                            locale: 'id-ID',
                             plugins: {
                                 title: {
                                     display: true,
@@ -522,6 +519,17 @@
                 );
 
                 renderComparisonChart(
+                    'monthlyRecapChart',
+                    'monthlyRecapContainer',
+                    dataStore.monthlyTotalsData.map(row => ({
+                        label: row.label,
+                        total: row.input_total,
+                        contacted: row.contacted_total,
+                    })),
+                    'Total nomor menurut bulan input'
+                );
+
+                renderComparisonChart(
                     'teamComparisonChart',
                     'teamComparisonChartContainer',
                     teamComparisonData,
@@ -535,85 +543,6 @@
                     'Perbandingan Asisten Marketing' + ' (' + subLeaderMonthDisplay + ')'
                 );
 
-                const monthlyCanvas = document.getElementById('monthlyTotalsChart');
-                const monthlyContainer = document.getElementById('monthlyTotalsChartContainer');
-
-                if (monthlyCanvas && monthlyContainer) {
-                    if (!monthlyTotalsData.length) {
-                        monthlyContainer.innerHTML = '<p class="text-slate-500">Belum ada data bulanan untuk ditampilkan.</p>';
-                    } else {
-                        new Chart(monthlyCanvas, {
-                            type: 'bar',
-                            data: {
-                                labels: monthlyTotalsData.map(item => item.label),
-                                datasets: [
-                                    {
-                                        label: 'Total Sudah Dihubungi (Semua Leader)',
-                                        data: monthlyTotalsData.map(item => item.contacted_total),
-                                        backgroundColor: 'rgba(34, 197, 94, 0.5)',
-                                        borderColor: 'rgba(34, 197, 94, 1)',
-                                        borderWidth: 1,
-                                    },
-                                    {
-                                        label: 'Total Input Nomor (Semua Penginput)',
-                                        data: monthlyTotalsData.map(item => item.input_total),
-                                        backgroundColor: 'rgba(59, 130, 246, 0.5)',
-                                        borderColor: 'rgba(59, 130, 246, 1)',
-                                        borderWidth: 1,
-                                    },
-                                ],
-                            },
-                            options: {
-                                responsive: true,
-                                plugins: {
-                                    title: {
-                                        display: true,
-                                        text: 'Tren Total Bulanan (12 Bulan Terakhir)',
-                                        font: {
-                                            size: 14,
-                                            weight: '500',
-                                        },
-                                        padding: {
-                                            bottom: 20,
-                                        },
-                                    },
-                                    datalabels: {
-                                        color: '#0f172a',
-                                        backgroundColor: 'rgba(255, 255, 255, 0.9)',
-                                        borderColor: 'rgba(203, 213, 225, 1)',
-                                        borderWidth: 1,
-                                        borderRadius: 6,
-                                        padding: {
-                                            top: 2,
-                                            right: 6,
-                                            bottom: 2,
-                                            left: 6,
-                                        },
-                                        anchor: 'end',
-                                        align: 'end',
-                                        offset: 4,
-                                        clamp: true,
-                                        clip: false,
-                                        display: (context) => Number(context.dataset.data[context.dataIndex]) > 0,
-                                        formatter: (value) => Number(value).toLocaleString('id-ID'),
-                                        font: {
-                                            weight: '600',
-                                            size: 10,
-                                        },
-                                    },
-                                },
-                                scales: {
-                                    y: {
-                                        beginAtZero: true,
-                                        ticks: {
-                                            stepSize: 1,
-                                        },
-                                    },
-                                },
-                            },
-                        });
-                    }
-                }
             });
         </script>
     @endif

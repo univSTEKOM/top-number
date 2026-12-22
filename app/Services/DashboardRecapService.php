@@ -175,7 +175,6 @@ class DashboardRecapService
             'top_sub_leader' => User::where('role', User::ROLE_SUB_LEADER)
                 ->leftJoinSub($this->contactAuthors()->selectRaw('COALESCE(input_by, sub_leader_id) as author_id, COUNT(*) as total')->groupBy('author_id'), 'input_counts', 'users.id', '=', 'input_counts.author_id')
                 ->select('users.*')->selectRaw('COALESCE(input_counts.total, 0) as contacts_entered_count')->orderByDesc('contacts_entered_count')->first(),
-            'legacy_activity_count' => MarketingActivity::where('source', 'legacy_status')->count(),
         ];
     }
 
@@ -257,34 +256,21 @@ class DashboardRecapService
 
     private function buildMonthlyTotalsData(int $year, int $month): Collection
     {
-        $end = Carbon::create($year, $month, 1)->endOfMonth();
-        $start = $end->copy()->subMonthsNoOverflow(11)->startOfMonth();
-        $activities = MarketingActivity::where('is_contacted', true)
-            ->whereBetween('occurred_at', [$start, $end])
-            ->selectRaw("SUBSTR(occurred_at, 1, 7) as month_key,
-                SUM(CASE WHEN source = 'clipboard_copy' THEN 1 ELSE 0 END) as copies,
-                SUM(CASE WHEN source = 'legacy_status' THEN 1 ELSE 0 END) as legacy")
+        $end = Carbon::create($year, $month, 1)->startOfDay()->addMonth();
+        $start = $end->copy()->subYear();
+        $totals = $this->getAllContactsQuery($start, $end)
+            ->selectRaw('SUBSTR(created_at, 1, 7) as month_key, COUNT(*) as inputs, SUM(is_contacted) as contacted')
             ->groupBy('month_key')->get()->keyBy('month_key');
-        $inputs = collect();
-        foreach (['contacts' => 'created_at', 'contact_histories' => 'original_created_at'] as $table => $column) {
-            $counts = DB::table($table)->whereBetween($column, [$start, $end])
-                ->selectRaw("SUBSTR($column, 1, 7) as month_key, COUNT(*) as total")
-                ->groupBy('month_key')->pluck('total', 'month_key');
-            foreach ($counts as $key => $count) {
-                $inputs->put($key, $inputs->get($key, 0) + $count);
-            }
-        }
 
-        return collect(range(0, 11))->map(function ($offset) use ($start, $activities, $inputs) {
+        return collect(range(0, 11))->map(function ($offset) use ($start, $totals) {
             $date = $start->copy()->addMonths($offset);
             $key = $date->format('Y-m');
-            $monthActivities = $activities->get($key);
+            $row = $totals->get($key);
 
             return [
-                'key' => $key, 'label' => $date->translatedFormat('M Y'),
-                'contacted_total' => (int) ($monthActivities->copies ?? 0),
-                'legacy_total' => (int) ($monthActivities->legacy ?? 0),
-                'input_total' => $inputs->get($key, 0),
+                'key' => $key, 'label' => $date->locale('id')->translatedFormat('M Y'),
+                'input_total' => (int) ($row->inputs ?? 0),
+                'contacted_total' => (int) ($row->contacted ?? 0),
             ];
         });
     }
