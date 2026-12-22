@@ -210,8 +210,8 @@
                             <tr class="text-slate-600 text-xs uppercase tracking-wide">
                                 <th class="text-left py-2">No</th>
                                 <th class="text-left py-2">Marketing Utama</th>
-                                <th class="text-right py-2">Copy Terkonfirmasi (Hari Ini)</th>
-                                <th class="text-right py-2">Copy Terkonfirmasi Bulan Ini</th>
+                                <th class="text-right py-2">Nomor berhasil disalin (Hari Ini)</th>
+                                <th class="text-right py-2">Nomor berhasil disalin Bulan Ini</th>
                                 <th class="text-left py-2">Input Terakhir</th>
                             </tr>
                         </thead>

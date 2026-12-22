@@ -7,7 +7,7 @@
         <div class="panel">
             <h3 class="section-title">Stok bersama tim</h3>
             <p class="section-subtitle">Semua channel menggunakan stok tim yang sama. Pilih nomor lalu copy; target bertambah setelah clipboard berhasil dan aktivitas tercatat.</p>
-            <p class="section-subtitle">Nomor lengkap diberikan saat copy direservasi. Riwayat status lama dipertahankan terpisah dari aktivitas copy.</p>
+            <p class="section-subtitle">Nomor lengkap diberikan saat copy direservasi. Status kontak sebelumnya dapat dilihat di riwayat aktivitas.</p>
             <form method="GET" class="mt-4 grid gap-3 md:grid-cols-4">
                 <input name="q" value="{{ $uiFilters['q'] ?? '' }}" placeholder="Cari perusahaan, nomor, kota">
                 <select name="sub_leader_id"><option value="">Semua asisten</option>
@@ -57,8 +57,8 @@
             <div class="mt-4">{{ $contacts->links() }}</div>
         </div>
         <div class="panel"><h3 class="section-title">Rekap aktivitas tim per bulan</h3>
-            <p class="section-subtitle">Copy terkonfirmasi dan status lama ditampilkan terpisah; status lama bukan bukti keberhasilan clipboard.</p>
-            <table class="table-clean"><thead><tr><th>Bulan</th><th>Copy terkonfirmasi</th><th>Status lama</th></tr></thead><tbody>
+            <p class="section-subtitle">Setiap nomor yang berhasil disalin menambah target harian. Kolom data lama menghitung catatan yang sebelumnya berstatus Sudah Dihubungi.</p>
+            <table class="table-clean"><thead><tr><th>Bulan</th><th>Nomor berhasil disalin</th><th>Tercatat sudah dihubungi (data lama)</th></tr></thead><tbody>
                 @forelse ($monthlyContactedData as $month)<tr><td>{{ $month['label'] }}</td><td>{{ $month['count'] }}</td><td>{{ $month['legacy'] }}</td></tr>@empty<tr><td colspan="3">Belum ada aktivitas tercatat.</td></tr>@endforelse
             </tbody></table>
             <a class="btn-subtle" href="{{ route('leader.activities.index') }}">Riwayat aktivitas dan export</a>

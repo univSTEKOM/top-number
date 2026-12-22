@@ -48,7 +48,7 @@
                     </div>
                 </div>
             @elseif ($user->isLeader())
-                <p class="section-subtitle">Target hanya dari copy terkonfirmasi. Status lama tidak dihapus; lihat <a href="{{ route('leader.activities.index', ['source' => 'legacy_status']) }}">riwayat status lama</a>.</p>
+                <p class="section-subtitle">Setiap nomor yang berhasil disalin dihitung untuk target harian. Lihat <a href="{{ route('leader.activities.index', ['source' => 'legacy_status']) }}">riwayat status kontak sebelumnya</a>.</p>
                 <div class="stats-grid stagger {{ $user->isSpecialChannel() ? 'lg:grid-cols-3' : 'lg:grid-cols-4' }}">
                     <div class="stat-card fade-in-up">
                         <p class="text-sm font-medium text-slate-500">Stok Tim Bulan Aktif</p>
@@ -73,7 +73,7 @@
                 <div class="panel fade-in-up">
                     <h3 class="section-title">Sambutan Marketing Utama</h3>
                     <p class="section-subtitle">
-                        Pantau progres tim kamu dari metrik utama. Status stok berlaku bersama untuk semua channel. Target harian dihitung dari copy terkonfirmasi.
+                        Pantau progres tim kamu dari metrik utama. Status stok berlaku bersama untuk semua channel. Target harian dihitung dari jumlah nomor yang berhasil disalin.
                     </p>
                     <div class="mt-5 flex flex-wrap gap-3">
                         <a href="{{ route('leader.contacts.index') }}" class="btn-main">Lihat Rekap Nomor</a>
@@ -100,7 +100,7 @@
 
                         <div class="panel fade-in-up">
                             <h3 class="section-title">Progres Target Sesama Marketing ({{ $user->marketingChannelLabel() }})</h3>
-                            <p class="section-subtitle">Jumlah copy terkonfirmasi <strong>hari ini</strong> oleh marketing utama dalam tim dan channel {{ $user->marketingChannelLabel() }}, dibandingkan target harian {{ $user->getDailyTarget() }} nomor.</p>
+                            <p class="section-subtitle">Jumlah nomor yang berhasil disalin <strong>hari ini</strong> oleh marketing utama dalam tim dan channel {{ $user->marketingChannelLabel() }}, dibandingkan target harian {{ $user->getDailyTarget() }} nomor.</p>
                             <div class="mt-4" id="assistantProgressContainer">
                                 <canvas id="assistantProgressChart" width="800" height="320"></canvas>
                             </div>
@@ -158,9 +158,9 @@
                     </div>
                 </div>
 
-                <div class="panel"><h3 class="section-title">Status historis yang dipertahankan</h3>
-                    <a href="{{ route('superadmin.activities.index', ['source' => 'legacy_status']) }}">{{ $meta['legacy_activity_count'] ?? 0 }} bukti status lama</a>
-                    <table class="table-clean"><thead><tr><th>Bulan</th><th>Copy terkonfirmasi</th><th>Status lama</th></tr></thead><tbody>
+                <div class="panel"><h3 class="section-title">Rekap penyalinan nomor dan riwayat kontak per bulan</h3>
+                    <a href="{{ route('superadmin.activities.index', ['source' => 'legacy_status']) }}">{{ $meta['legacy_activity_count'] ?? 0 }} catatan dari riwayat kontak sebelumnya</a>
+                    <table class="table-clean"><thead><tr><th>Bulan</th><th>Nomor berhasil disalin</th><th>Tercatat sudah dihubungi (data lama)</th></tr></thead><tbody>
                     @foreach ($monthlyTotalsData as $row)<tr><td>{{ $row['label'] }}</td><td>{{ $row['contacted_total'] }}</td><td>{{ $row['legacy_total'] ?? 0 }}</td></tr>@endforeach
                     </tbody></table>
                 </div>
@@ -250,7 +250,7 @@
                     <div class="panel fade-in-up">
                         <div>
                             <h3 class="section-title">Diagram Perbandingan Antar Tim</h3>
-                            <p class="section-subtitle">Kelompok nomor menurut bulan input {{ $selectedMonth }}: total, status bersama sudah/belum dihubungi (termasuk invalid atau reservasi). Copy terkonfirmasi pada bulan aktivitas ditampilkan terpisah; bukan selisih total stok.</p>
+                            <p class="section-subtitle">Kelompok nomor menurut bulan input {{ $selectedMonth }}: total, status bersama sudah/belum dihubungi (termasuk invalid atau reservasi). Jumlah nomor yang berhasil disalin dihitung menurut bulan penyalinan.</p>
                             <form method="GET" class="mt-2">
                                 @foreach (request()->except('leader_chart_month') as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
                                 <label>Bulan input / akhir rekap <input type="month" name="leader_chart_month" value="{{ $selectedMonth }}" required></label><button class="btn-subtle">Terapkan</button>
@@ -285,7 +285,7 @@
                     <div class="panel fade-in-up">
                         <div>
                             <h3 class="section-title">Grafik Total Per Bulan</h3>
-                            <p class="section-subtitle">Copy terkonfirmasi dan seluruh input nomor dalam 12 bulan hingga {{ $selectedMonth }}. Bukti status lama tersedia terpisah di Riwayat Aktivitas Marketing.</p>
+                            <p class="section-subtitle">Jumlah nomor yang berhasil disalin dan jumlah nomor yang dimasukkan selama 12 bulan hingga {{ $selectedMonth }}. Riwayat status kontak sebelumnya tersedia di Riwayat Aktivitas Marketing.</p>
                         </div>
                         <div class="mt-4" id="monthlyTotalsChartContainer">
                             <canvas id="monthlyTotalsChart" width="600" height="320"></canvas>
@@ -365,7 +365,7 @@
                                     borderWidth: 1,
                                 },
                                 ...(canvasId === 'teamComparisonChart' ? [{
-                                    label: 'Copy terkonfirmasi (bulan aktivitas)',
+                                    label: 'Nomor berhasil disalin (bulan aktivitas)',
                                     data: data.map(item => item.copies),
                                     backgroundColor: 'rgba(139, 92, 246, 0.5)',
                                 }] : []),

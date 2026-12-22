@@ -148,8 +148,8 @@ class DashboardRecapService
     {
         $leadersCount = User::where('role', User::ROLE_LEADER)->count();
         $subLeadersCount = User::where('role', User::ROLE_SUB_LEADER)->count();
-        $contactsCount = $this->getAllContactsQuery()->count();
-        $assistantInputs = $this->getAllContactsQuery()->whereIn(DB::raw('COALESCE(input_by, sub_leader_id)'), User::where('role', User::ROLE_SUB_LEADER)->select('id'))->count();
+        $contactsCount = DB::table('contacts')->count() + DB::table('contact_histories')->count();
+        $assistantInputs = $this->contactAuthors()->whereIn(DB::raw('COALESCE(input_by, sub_leader_id)'), User::where('role', User::ROLE_SUB_LEADER)->select('id'))->count();
 
         return [
             'leaders' => $leadersCount,
@@ -173,7 +173,7 @@ class DashboardRecapService
             'top_topmatch' => $top(User::MARKETING_CHANNEL_TOPMATCH),
             'top_kerja_malam' => $top(User::MARKETING_CHANNEL_KERJA_MALAM),
             'top_sub_leader' => User::where('role', User::ROLE_SUB_LEADER)
-                ->leftJoinSub($this->getAllContactsQuery()->selectRaw('COALESCE(input_by, sub_leader_id) as author_id, COUNT(*) as total')->groupBy('author_id'), 'input_counts', 'users.id', '=', 'input_counts.author_id')
+                ->leftJoinSub($this->contactAuthors()->selectRaw('COALESCE(input_by, sub_leader_id) as author_id, COUNT(*) as total')->groupBy('author_id'), 'input_counts', 'users.id', '=', 'input_counts.author_id')
                 ->select('users.*')->selectRaw('COALESCE(input_counts.total, 0) as contacts_entered_count')->orderByDesc('contacts_entered_count')->first(),
             'legacy_activity_count' => MarketingActivity::where('source', 'legacy_status')->count(),
         ];
@@ -208,19 +208,16 @@ class DashboardRecapService
 
     private function getSubLeaderComparisonDataForDay(string $date): Collection
     {
+        $start = Carbon::parse($date)->startOfDay();
+        $counts = $this->getAllContactsQuery($start, $start->copy()->addDay())
+            ->selectRaw('COALESCE(input_by, sub_leader_id) as author_id, COUNT(*) as total_count, SUM(is_contacted) as contacted_count')
+            ->groupBy('author_id');
+
         return User::where('users.role', User::ROLE_SUB_LEADER)
             ->leftJoin('users as leaders', 'users.leader_id', '=', 'leaders.id')
-            ->leftJoinSub($this->getAllContactsQuery(), 'contacts', 'users.id', '=', DB::raw('COALESCE(contacts.input_by, contacts.sub_leader_id)'))
+            ->leftJoinSub($counts, 'daily', 'users.id', '=', 'daily.author_id')
             ->select('users.id', 'users.name', 'leaders.name as leader_name')
-            ->selectRaw(
-                'COUNT(DISTINCT CASE WHEN DATE(contacts.created_at) = ? THEN contacts.id END) as total_count',
-                [$date]
-            )
-            ->selectRaw(
-                'COUNT(DISTINCT CASE WHEN contacts.is_contacted = 1 AND DATE(contacts.created_at) = ? THEN contacts.id END) as contacted_count',
-                [$date]
-            )
-            ->groupBy('users.id', 'users.name', 'leaders.name')
+            ->selectRaw('COALESCE(daily.total_count, 0) as total_count, COALESCE(daily.contacted_count, 0) as contacted_count')
             ->orderByDesc('total_count')
             ->get()
             ->map(function ($item) {
@@ -239,9 +236,11 @@ class DashboardRecapService
 
     private function getTeamComparisonData(int $year, int $month): Collection
     {
-        $stock = $this->getAllContactsQuery()->whereYear('created_at', $year)->whereMonth('created_at', $month)
+        $start = Carbon::create($year, $month, 1)->startOfDay();
+        $end = $start->copy()->addMonth();
+        $stock = $this->getAllContactsQuery($start, $end)
             ->selectRaw('team_id, COUNT(*) as total, SUM(CASE WHEN is_contacted = 1 THEN 1 ELSE 0 END) as contacted')->groupBy('team_id')->get()->keyBy('team_id');
-        $copies = $this->copyActivities()->whereYear('occurred_at', $year)->whereMonth('occurred_at', $month)
+        $copies = $this->copyActivities()->where('occurred_at', '>=', $start)->where('occurred_at', '<', $end)
             ->selectRaw('team_id, COUNT(*) as total')->groupBy('team_id')->pluck('total', 'team_id');
 
         $teams = Team::orderBy('name')->get()->keyBy('id');
@@ -260,19 +259,32 @@ class DashboardRecapService
     {
         $end = Carbon::create($year, $month, 1)->endOfMonth();
         $start = $end->copy()->subMonthsNoOverflow(11)->startOfMonth();
-        $activities = MarketingActivity::where('is_contacted', true)->whereBetween('occurred_at', [$start, $end])->get();
-        $inputs = $this->getAllContactsQuery()->whereBetween('created_at', [$start, $end])->get();
+        $activities = MarketingActivity::where('is_contacted', true)
+            ->whereBetween('occurred_at', [$start, $end])
+            ->selectRaw("SUBSTR(occurred_at, 1, 7) as month_key,
+                SUM(CASE WHEN source = 'clipboard_copy' THEN 1 ELSE 0 END) as copies,
+                SUM(CASE WHEN source = 'legacy_status' THEN 1 ELSE 0 END) as legacy")
+            ->groupBy('month_key')->get()->keyBy('month_key');
+        $inputs = collect();
+        foreach (['contacts' => 'created_at', 'contact_histories' => 'original_created_at'] as $table => $column) {
+            $counts = DB::table($table)->whereBetween($column, [$start, $end])
+                ->selectRaw("SUBSTR($column, 1, 7) as month_key, COUNT(*) as total")
+                ->groupBy('month_key')->pluck('total', 'month_key');
+            foreach ($counts as $key => $count) {
+                $inputs->put($key, $inputs->get($key, 0) + $count);
+            }
+        }
 
         return collect(range(0, 11))->map(function ($offset) use ($start, $activities, $inputs) {
             $date = $start->copy()->addMonths($offset);
             $key = $date->format('Y-m');
-            $monthActivities = $activities->filter(fn ($a) => $a->occurred_at->format('Y-m') === $key);
+            $monthActivities = $activities->get($key);
 
             return [
                 'key' => $key, 'label' => $date->translatedFormat('M Y'),
-                'contacted_total' => $monthActivities->where('source', 'clipboard_copy')->count(),
-                'legacy_total' => $monthActivities->where('source', 'legacy_status')->count(),
-                'input_total' => $inputs->filter(fn ($c) => Carbon::parse($c->created_at)->format('Y-m') === $key)->count(),
+                'contacted_total' => (int) ($monthActivities->copies ?? 0),
+                'legacy_total' => (int) ($monthActivities->legacy ?? 0),
+                'input_total' => $inputs->get($key, 0),
             ];
         });
     }
@@ -376,7 +388,16 @@ class DashboardRecapService
         return [(int) $year, (int) $month];
     }
 
-    private function getAllContactsQuery()
+    private function contactAuthors()
+    {
+        $columns = ['input_by', 'sub_leader_id'];
+        $authors = DB::table('contacts')->select($columns)
+            ->unionAll(DB::table('contact_histories')->select($columns));
+
+        return DB::query()->fromSub($authors, 'authors');
+    }
+
+    private function getAllContactsQuery(?Carbon $start = null, ?Carbon $end = null)
     {
         $liveId = DB::getDriverName() === 'sqlite' ? "'live:' || id" : "CONCAT('live:', id)";
         $archiveId = DB::getDriverName() === 'sqlite' ? "'archive:' || id" : "CONCAT('archive:', id)";
@@ -386,6 +407,11 @@ class DashboardRecapService
         $histories = DB::table('contact_histories')->selectRaw("{$archiveId} as id")
             ->selectRaw('CASE WHEN is_contacted = 1 OR EXISTS (SELECT 1 FROM marketing_activities a WHERE a.team_id = contact_histories.team_id AND a.normalized_phone = contact_histories.normalized_phone AND a.is_contacted = 1) THEN 1 ELSE 0 END as is_contacted')
             ->addSelect('original_created_at as created_at', 'status_updated_at', 'contacted_at', 'sub_leader_id', 'leader_id', 'contacted_by_leader_id', 'status_updated_by', 'team_id', 'period_key', 'marketing_channel', 'input_by');
+
+        if ($start !== null && $end !== null) {
+            $contacts->where('created_at', '>=', $start)->where('created_at', '<', $end);
+            $histories->where('original_created_at', '>=', $start)->where('original_created_at', '<', $end);
+        }
 
         return DB::query()->fromSub($contacts->unionAll($histories), 'contacts');
     }
