@@ -1,10 +1,11 @@
 <?php
 
+use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\TrackLastActivity;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use App\Http\Middleware\EnsureRole;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -16,8 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->trustProxies(
             at: '*',
-            headers:
-                Request::HEADER_X_FORWARDED_FOR |
+            headers: Request::HEADER_X_FORWARDED_FOR |
                 Request::HEADER_X_FORWARDED_HOST |
                 Request::HEADER_X_FORWARDED_PORT |
                 Request::HEADER_X_FORWARDED_PROTO |
@@ -26,6 +26,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             'role' => EnsureRole::class,
+        ]);
+
+        $middleware->web(append: [
+            TrackLastActivity::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

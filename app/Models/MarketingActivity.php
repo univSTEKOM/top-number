@@ -5,11 +5,27 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\DB;
 
 #[Fillable(['activity_key', 'source', 'original_contact_id', 'team_id', 'user_id', 'actor_id', 'actor_name', 'marketing_channel', 'batch_id', 'contact_name', 'phone', 'normalized_phone', 'is_contacted', 'occurred_at', 'legacy_evidence'])]
 class MarketingActivity extends Model
 {
+    public function team(): BelongsTo
+    {
+        return $this->belongsTo(Team::class, 'team_id');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function batch(): BelongsTo
+    {
+        return $this->belongsTo(ContactCopyBatch::class, 'batch_id');
+    }
+
     public function scopeConfirmedCopies(Builder $query): Builder
     {
         return $query->where('source', 'clipboard_copy')->where('is_contacted', true);

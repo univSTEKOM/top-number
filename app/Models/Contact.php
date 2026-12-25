@@ -275,6 +275,11 @@ class Contact extends Model
         return $this->belongsTo(Team::class);
     }
 
+    public function pendingCopyBatch(): BelongsTo
+    {
+        return $this->belongsTo(ContactCopyBatch::class, 'pending_copy_batch_id');
+    }
+
     /**
      * All channel history records for this contact.
      */
