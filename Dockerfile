@@ -23,10 +23,10 @@ WORKDIR /var/www/html
 
 RUN apt-get update && apt-get install -y \
     git curl zip unzip \
-    libpng-dev libjpeg-dev libfreetype6-dev libzip-dev
+    libpng-dev libjpeg-dev libfreetype6-dev libzip-dev libicu-dev
 
 RUN docker-php-ext-configure gd --with-freetype --with-jpeg \
-    && docker-php-ext-install gd pdo pdo_mysql zip
+    && docker-php-ext-install gd pdo pdo_mysql zip intl
 
 RUN a2enmod rewrite
 
