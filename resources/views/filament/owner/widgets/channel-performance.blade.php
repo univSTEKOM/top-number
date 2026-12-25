@@ -31,7 +31,8 @@
                     <div class="owner-kpi-sub">
                         <div>Akun Marketing Utama aktif: <strong>{{ number_format($row['active_leaders']) }}</strong></div>
                         <div>Target gabungan hari ini: <strong>{{ number_format($row['combined_target']) }}</strong> ({{ $row['achievement_pct'] }}%)</div>
-                        <div>Bulan ini: <strong>{{ number_format($row['copied_this_month']) }}</strong> &bull; Historis: <strong>{{ number_format($row['copied_all_time']) }}</strong></div>
+                        <div>Bulan ini: <strong>{{ number_format($row['copied_this_month']) }}</strong> &bull; Copy historis: <strong>{{ number_format($row['copied_all_time']) }}</strong></div>
+                        <div>Status lama (dihubungi): <strong>{{ number_format($row['legacy_all_time']) }}</strong></div>
                     </div>
                 </div>
             @endforeach

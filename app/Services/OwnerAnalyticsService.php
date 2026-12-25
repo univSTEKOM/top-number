@@ -188,6 +188,17 @@ class OwnerAnalyticsService
             ->groupBy('marketing_channel')
             ->pluck('total', 'marketing_channel');
 
+        $legacyPeriodCounts = MarketingActivity::legacyContacted()
+            ->whereBetween('occurred_at', [$start, $end])
+            ->selectRaw('marketing_channel, COUNT(*) as total')
+            ->groupBy('marketing_channel')
+            ->pluck('total', 'marketing_channel');
+
+        $legacyAllTimeCounts = MarketingActivity::legacyContacted()
+            ->selectRaw('marketing_channel, COUNT(*) as total')
+            ->groupBy('marketing_channel')
+            ->pluck('total', 'marketing_channel');
+
         $leaders = User::query()
             ->where('role', User::ROLE_LEADER)
             ->where('is_active', true)
@@ -208,6 +219,8 @@ class OwnerAnalyticsService
                 'copied_in_range' => $copiedInRange,
                 'copied_this_month' => (int) ($monthCounts[$channel] ?? 0),
                 'copied_all_time' => (int) ($allTimeCounts[$channel] ?? 0),
+                'legacy_in_range' => (int) ($legacyPeriodCounts[$channel] ?? 0),
+                'legacy_all_time' => (int) ($legacyAllTimeCounts[$channel] ?? 0),
                 'combined_target' => $combinedTarget,
                 'achievement_pct' => $combinedTarget > 0
                     ? round(($copiedInRange / $combinedTarget) * 100, 1)
@@ -290,6 +303,12 @@ class OwnerAnalyticsService
             ->groupBy('team_id')
             ->pluck('total', 'team_id');
 
+        $legacyRangeTotals = MarketingActivity::legacyContacted()
+            ->whereBetween('occurred_at', [$start, $end])
+            ->selectRaw('team_id, COUNT(*) as total')
+            ->groupBy('team_id')
+            ->pluck('total', 'team_id');
+
         $pendingIncoming = NumberRequest::query()
             ->where('status', NumberRequest::STATUS_PENDING)
             ->selectRaw('recipient_team_id as team_id, COUNT(*) as total')
@@ -313,6 +332,7 @@ class OwnerAnalyticsService
             ->merge($archiveTotals->keys())
             ->merge($copiedRangeTotals->keys())
             ->merge($copiedMonthTotals->keys())
+            ->merge($legacyRangeTotals->keys())
             ->unique(fn ($id) => $id === null ? '__null__' : (int) $id)
             ->values();
 
@@ -327,6 +347,7 @@ class OwnerAnalyticsService
             $archiveTotals,
             $copiedRangeTotals,
             $copiedMonthTotals,
+            $legacyRangeTotals,
             $pendingIncoming,
             $pendingOutgoing,
             $leaderCounts
@@ -361,6 +382,7 @@ class OwnerAnalyticsService
                 'invalid_or_review' => (int) ($invalidOrReviewTotals->get($key) ?? $invalidOrReviewTotals->get($teamId) ?? 0),
                 'copied_in_range' => (int) ($copiedRangeTotals->get($key) ?? $copiedRangeTotals->get($teamId) ?? 0),
                 'copied_this_month' => (int) ($copiedMonthTotals->get($key) ?? $copiedMonthTotals->get($teamId) ?? 0),
+                'legacy_in_range' => (int) ($legacyRangeTotals->get($key) ?? $legacyRangeTotals->get($teamId) ?? 0),
                 'pending_incoming' => (int) ($pendingIncoming->get($key) ?? $pendingIncoming->get($teamId) ?? 0),
                 'pending_outgoing' => (int) ($pendingOutgoing->get($key) ?? $pendingOutgoing->get($teamId) ?? 0),
             ];
@@ -386,33 +408,69 @@ class OwnerAnalyticsService
         $end ??= now()->endOfDay();
         $days = max(1, (int) $start->copy()->startOfDay()->diffInDays($end->copy()->startOfDay()) + 1);
 
-        $query = MarketingActivity::confirmedCopies()
+        $applyScope = fn (Builder $query): Builder => $query
             ->whereBetween('occurred_at', [$start, $end])
             ->when($teamId, fn (Builder $q) => $q->where('team_id', $teamId))
             ->when($channel, fn (Builder $q) => $q->where('marketing_channel', $channel))
             ->when($actorId, fn (Builder $q) => $q->forActor($actorId));
 
-        $snapshotRows = $this->activitySummaryService->byAssignment(clone $query);
+        $snapshotRows = $this->activitySummaryService->byAssignment($applyScope(MarketingActivity::confirmedCopies()));
+        $legacyRows = $this->activitySummaryService->byAssignment($applyScope(MarketingActivity::legacyContacted()));
         $teams = Team::query()->pluck('name', 'id');
 
-        $rows = $snapshotRows->map(function ($row) use ($days, $teams) {
-            $target = self::dailyTargetForChannel($row->marketing_channel) * $days;
-            $copied = (int) $row->total;
-            $id = $row->actor_id;
+        $combined = collect();
+        $rowKey = fn ($row): string => $row->identity.':'.($row->team_id ?? '').':'.$row->marketing_channel;
+
+        foreach ($snapshotRows as $row) {
+            $combined->put($rowKey($row), [
+                'identity' => $row->identity,
+                'actor_id' => $row->actor_id ? (int) $row->actor_id : null,
+                'actor_name' => $row->actor_name,
+                'team_id' => $row->team_id ? (int) $row->team_id : null,
+                'channel' => $row->marketing_channel,
+                'copied' => (int) $row->total,
+                'legacy_contacted' => 0,
+            ]);
+        }
+
+        foreach ($legacyRows as $row) {
+            $k = $rowKey($row);
+            $existing = $combined->get($k);
+            if ($existing) {
+                $existing['legacy_contacted'] = (int) $row->total;
+                $combined->put($k, $existing);
+            } else {
+                $combined->put($k, [
+                    'identity' => $row->identity,
+                    'actor_id' => $row->actor_id ? (int) $row->actor_id : null,
+                    'actor_name' => $row->actor_name,
+                    'team_id' => $row->team_id ? (int) $row->team_id : null,
+                    'channel' => $row->marketing_channel,
+                    'copied' => 0,
+                    'legacy_contacted' => (int) $row->total,
+                ]);
+            }
+        }
+
+        $rows = $combined->values()->map(function (array $item) use ($days, $teams) {
+            $target = self::dailyTargetForChannel($item['channel']) * $days;
+            $copied = $item['copied'];
+            $id = $item['actor_id'];
 
             return [
-                'identity' => $row->identity,
-                'actor_id' => $id ? (int) $id : null,
-                'actor_name' => ($row->actor_name ?: 'Pelaku tidak diketahui').($id ? ' (#'.$id.')' : ''),
-                'team_id' => $row->team_id ? (int) $row->team_id : null,
-                'team_name' => $row->team_id ? ($teams[$row->team_id] ?? 'Tim Historis #'.$row->team_id) : 'Tanpa Tim',
-                'channel' => $row->marketing_channel,
-                'channel_label' => self::channelLabel($row->marketing_channel),
-                'daily_target' => self::dailyTargetForChannel($row->marketing_channel),
+                'identity' => $item['identity'],
+                'actor_id' => $id,
+                'actor_name' => ($item['actor_name'] ?: 'Pelaku tidak diketahui').($id ? ' (#'.$id.')' : ''),
+                'team_id' => $item['team_id'],
+                'team_name' => $item['team_id'] ? ($teams[$item['team_id']] ?? 'Tim Historis #'.$item['team_id']) : 'Tanpa Tim',
+                'channel' => $item['channel'],
+                'channel_label' => self::channelLabel($item['channel']),
+                'daily_target' => self::dailyTargetForChannel($item['channel']),
                 'period_target' => $target,
                 'copied' => $copied,
+                'legacy_contacted' => $item['legacy_contacted'],
                 'achievement_pct' => $target > 0 ? round(($copied / $target) * 100, 1) : 0.0,
-                'is_zero_activity' => false,
+                'is_zero_activity' => $copied === 0 && $item['legacy_contacted'] === 0,
             ];
         });
 
@@ -451,6 +509,7 @@ class OwnerAnalyticsService
                     'daily_target' => $dailyTarget,
                     'period_target' => $dailyTarget * $days,
                     'copied' => 0,
+                    'legacy_contacted' => 0,
                     'achievement_pct' => 0.0,
                     'is_zero_activity' => true,
                 ]);
@@ -459,6 +518,7 @@ class OwnerAnalyticsService
 
         return $rows->sortBy([
             ['copied', 'desc'],
+            ['legacy_contacted', 'desc'],
             ['achievement_pct', 'desc'],
             ['actor_name', 'asc'],
         ])->values()->map(function ($row, $index) {

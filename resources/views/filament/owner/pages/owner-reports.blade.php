@@ -126,6 +126,16 @@
             </div>
         </x-filament::section>
 
+        @if ($data['totalConfirmedCopies'] === 0 && $data['totalLegacyContacted'] > 0)
+            <div class="owner-kpi-card" style="border-left: 4px solid #f59e0b;">
+                <div class="owner-kpi-sub">
+                    <strong>Catatan Data Historis (Status Lama):</strong>
+                    Pada rentang tanggal ini belum terdapat aktivitas <em>copy clipboard</em> terkonfirmasi karena mekanisme copy baru aktif setelah pembaruan Marketing Channel.
+                    Sistem tetap menampilkan <strong>{{ number_format($data['totalLegacyContacted']) }}</strong> bukti <strong>Status Lama (Sudah Dihubungi)</strong> secara terpisah agar rekap historis tetap terlihat tanpa mengubah aturan target copy baru.
+                </div>
+            </div>
+        @endif
+
         {{-- Ringkasan Total Periode & Performa Channel --}}
         <div class="owner-grid-4">
             <div class="owner-kpi-card">
@@ -135,7 +145,8 @@
                 </div>
                 <div class="owner-kpi-value">{{ number_format($data['totalConfirmedCopies']) }}</div>
                 <div class="owner-kpi-sub">
-                    Input Asisten (kohort periode): <strong>{{ number_format($data['totalAssistantInputs']) }}</strong>
+                    <div>Status Lama (Dihubungi): <strong>{{ number_format($data['totalLegacyContacted']) }}</strong></div>
+                    <div>Input Asisten (kohort periode): <strong>{{ number_format($data['totalAssistantInputs']) }}</strong></div>
                 </div>
             </div>
 
@@ -161,9 +172,12 @@
                         <div class="owner-progress-bar {{ $barClass }}" style="width: {{ $pct }}%"></div>
                     </div>
                     <div class="owner-kpi-sub">
-                        Target periode: <strong>{{ number_format($ch['combined_target']) }}</strong> &bull;
-                        Pencapaian: <strong>{{ $ch['achievement_pct'] }}%</strong>
-                        ({{ $ch['active_leaders'] }} MU aktif)
+                        <div>
+                            Target periode: <strong>{{ number_format($ch['combined_target']) }}</strong> &bull;
+                            Pencapaian: <strong>{{ $ch['achievement_pct'] }}%</strong>
+                            ({{ $ch['active_leaders'] }} MU aktif)
+                        </div>
+                        <div>Status lama (dihubungi): <strong>{{ number_format($ch['legacy_in_range']) }}</strong></div>
                     </div>
                 </div>
             @endforeach
@@ -172,7 +186,7 @@
         {{-- Ranking Marketing Utama --}}
         <x-filament::section
             heading="Ranking & Pencapaian Marketing Utama (Snapshot Historis)"
-            description="Atribusi berdasarkan snapshot pelaku, team, dan channel saat aktivitas copy terjadi."
+            description="Atribusi berdasarkan snapshot pelaku, team, dan channel. Bukti copy terkonfirmasi dihitung terpisah dari status lama (sudah dihubungi)."
         >
             <div class="owner-table-wrap">
                 <table class="owner-table">
@@ -184,6 +198,7 @@
                             <th>Team Snapshot</th>
                             <th>Channel</th>
                             <th class="owner-num">Total Copy</th>
+                            <th class="owner-num">Status Lama</th>
                             <th class="owner-num">Target Periode</th>
                             <th class="owner-num">Pencapaian</th>
                         </tr>
@@ -215,6 +230,7 @@
                                     <x-filament::badge :color="$chColor">{{ $row['channel_label'] }}</x-filament::badge>
                                 </td>
                                 <td class="owner-num owner-strong">{{ number_format($row['copied']) }}</td>
+                                <td class="owner-num">{{ number_format($row['legacy_contacted'] ?? 0) }}</td>
                                 <td class="owner-num owner-muted">{{ number_format($row['period_target']) }}</td>
                                 <td class="owner-num">
                                     <div class="owner-inline-progress">
@@ -229,7 +245,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="owner-empty">Tidak ada data Marketing Utama pada filter ini.</td>
+                                <td colspan="9" class="owner-empty">Tidak ada data Marketing Utama pada filter ini.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -312,6 +328,7 @@
                             <th class="owner-num">Stok Tersedia</th>
                             <th class="owner-num">Invalid / Review</th>
                             <th class="owner-num">Copy Rentang Ini</th>
+                            <th class="owner-num">Status Lama</th>
                             <th class="owner-num">Copy Bulan Ini</th>
                         </tr>
                     </thead>
@@ -331,11 +348,12 @@
                                     {{ number_format($team['invalid_or_review']) }}
                                 </td>
                                 <td class="owner-num owner-strong">{{ number_format($team['copied_in_range']) }}</td>
+                                <td class="owner-num">{{ number_format($team['legacy_in_range']) }}</td>
                                 <td class="owner-num">{{ number_format($team['copied_this_month']) }}</td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="owner-empty">Belum ada data team.</td>
+                                <td colspan="8" class="owner-empty">Belum ada data team.</td>
                             </tr>
                         @endforelse
                     </tbody>

@@ -562,6 +562,22 @@ class OwnerPanelTest extends TestCase
             'occurred_at' => now()->subDays(10),
         ]);
 
+        // Pre-clipboard legacy contacted record 45 days ago (kept separate from confirmed copies).
+        MarketingActivity::create([
+            'activity_key' => 'legacy:contact:8881',
+            'source' => 'legacy_status',
+            'original_contact_id' => 8881,
+            'team_id' => $teamA->id,
+            'user_id' => $leaderTl->id,
+            'actor_id' => $leaderTl->id,
+            'actor_name' => 'Leader TL',
+            'marketing_channel' => User::MARKETING_CHANNEL_TOPLOKER,
+            'phone' => '628666666661',
+            'normalized_phone' => '628666666661',
+            'is_contacted' => true,
+            'occurred_at' => now()->subDays(45),
+        ]);
+
         // Reassign Leader TM to Team A / Kerja Malam; historical report for 10 days ago must keep Topmatch + Team B!
         $leaderTm->update([
             'name' => 'Leader TM Baru',
@@ -637,6 +653,26 @@ class OwnerPanelTest extends TestCase
             ->call('applyDatePreset', '30d')
             ->call('exportCsv')
             ->assertFileDownloaded();
+
+        // Legacy-only historical range shows legacy_status separately while keeping confirmed copy at 0.
+        $legacyDay = now()->subDays(45)->toDateString();
+        $legacyReport = $analytics->getLeaderPerformance(
+            now()->subDays(45)->startOfDay(),
+            now()->subDays(45)->endOfDay(),
+            $teamA->id,
+            User::MARKETING_CHANNEL_TOPLOKER
+        );
+        $legacyLeaderRow = $legacyReport->firstWhere('actor_id', $leaderTl->id);
+        $this->assertNotNull($legacyLeaderRow);
+        $this->assertSame(0, $legacyLeaderRow['copied']);
+        $this->assertSame(1, $legacyLeaderRow['legacy_contacted']);
+        $this->assertSame(0.0, $legacyLeaderRow['achievement_pct']);
+
+        Livewire::test(OwnerReports::class)
+            ->set('startDate', $legacyDay)
+            ->set('endDate', $legacyDay)
+            ->assertSee('Catatan Data Historis (Status Lama)')
+            ->assertSee('Status Lama (Dihubungi)');
     }
 
     public function test_owner_can_toggle_account_status_reset_password_and_monitor_superadmin_and_reservation_audit(): void

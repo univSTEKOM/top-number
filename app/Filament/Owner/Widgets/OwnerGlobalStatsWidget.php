@@ -52,6 +52,7 @@ class OwnerGlobalStatsWidget extends StatsOverviewWidget
                 ->description(
                     'Hari ini: '.number_format($metrics['copied_today'])
                     .' | Bulan ini: '.number_format($metrics['copied_this_month'])
+                    .' | Status lama: '.number_format($metrics['legacy_contacted_total'])
                 )
                 ->color('info'),
 

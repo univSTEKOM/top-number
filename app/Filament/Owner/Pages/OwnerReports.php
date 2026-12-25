@@ -135,6 +135,7 @@ class OwnerReports extends Page
                 'Team',
                 'Channel',
                 'Total Copy',
+                'Status Lama (Dihubungi)',
                 'Target Periode',
                 'Pencapaian (%)',
             ], escape: '');
@@ -148,6 +149,7 @@ class OwnerReports extends Page
                     $row['team_name'],
                     $row['channel_label'],
                     $row['copied'],
+                    $row['legacy_contacted'] ?? 0,
                     $row['period_target'],
                     $row['achievement_pct'].'%',
                 ]), escape: '');
@@ -213,6 +215,7 @@ class OwnerReports extends Page
             'teamComparison' => $teamComparison,
             'recentActivities' => $recentActivities,
             'totalConfirmedCopies' => $leaderRanking->sum('copied'),
+            'totalLegacyContacted' => $leaderRanking->sum('legacy_contacted'),
             'totalAssistantInputs' => $assistantRanking->sum('total_inputs'),
         ];
     }

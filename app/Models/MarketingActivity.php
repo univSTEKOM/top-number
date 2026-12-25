@@ -31,6 +31,11 @@ class MarketingActivity extends Model
         return $query->where('source', 'clipboard_copy')->where('is_contacted', true);
     }
 
+    public function scopeLegacyContacted(Builder $query): Builder
+    {
+        return $query->where('source', 'legacy_status')->where('is_contacted', true);
+    }
+
     public function scopeForActor(Builder $query, int $actorId): Builder
     {
         return $query->where(fn ($q) => $q->where('actor_id', $actorId)
