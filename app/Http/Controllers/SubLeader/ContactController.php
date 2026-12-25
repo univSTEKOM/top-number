@@ -7,6 +7,7 @@ use App\Models\Contact;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\ContactImportService;
+use App\Services\SystemAuditService;
 use App\Support\City;
 use App\Support\PhoneNumber;
 use Illuminate\Contracts\View\View;
@@ -91,6 +92,21 @@ class ContactController extends Controller
             'sub_leader_id' => $subLeader->id,
             'leader_id' => null,
         ]);
+        if ($summary['created'] > 0) {
+            app(SystemAuditService::class)->record(
+                $subLeader,
+                'assistant_contacts_input',
+                null,
+                'Topmatch ('.$summary['created'].' kontak)',
+                null,
+                [
+                    'channel' => User::MARKETING_CHANNEL_TOPMATCH,
+                    'created' => $summary['created'],
+                    'skipped_duplicate' => $summary['skipped_duplicate'],
+                    'skipped_invalid' => $summary['skipped_invalid'],
+                ]
+            );
+        }
         if (! $request->filled('entries') && $summary['skipped_duplicate']) {
             return back()->withErrors(['phone' => 'Nomor telepon ini sudah diinput dalam 7 hari terakhir.'])->withInput();
         }
@@ -198,6 +214,22 @@ class ContactController extends Controller
         $created = Contact::bulkInsertIgnoringDuplicates($rowsToInsert);
         $skippedDuplicate += count($rowsToInsert) - $created;
 
+        if ($created > 0) {
+            app(SystemAuditService::class)->record(
+                $subLeader,
+                'assistant_contacts_input',
+                null,
+                'Toploker ('.$created.' kontak)',
+                null,
+                [
+                    'channel' => User::MARKETING_CHANNEL_TOPLOKER,
+                    'created' => $created,
+                    'skipped_duplicate' => $skippedDuplicate,
+                    'skipped_invalid' => $invalidCount,
+                ]
+            );
+        }
+
         $distributionText = '';
         if (! empty($distributionCount)) {
             $teamNames = Team::whereIn('id', array_keys($distributionCount))->pluck('name', 'id');
@@ -263,6 +295,22 @@ class ContactController extends Controller
                 'leader_id' => null,
             ]);
 
+            if ($summary['created'] > 0) {
+                app(SystemAuditService::class)->record(
+                    $subLeader,
+                    'assistant_contacts_imported',
+                    null,
+                    'Topmatch ('.$summary['created'].' kontak)',
+                    null,
+                    [
+                        'channel' => User::MARKETING_CHANNEL_TOPMATCH,
+                        'created' => $summary['created'],
+                        'skipped_duplicate' => $summary['skipped_duplicate'],
+                        'skipped_invalid' => $summary['skipped_invalid'],
+                    ]
+                );
+            }
+
             return back()->with(
                 'success',
                 'Import Topmatch selesai. Total: '.count($rows).", Berhasil: {$summary['created']}, Duplikat: {$summary['skipped_duplicate']}, Tidak valid / tanpa nama perusahaan: {$summary['skipped_invalid']}."
@@ -296,6 +344,22 @@ class ContactController extends Controller
             'sub_leader_id' => $subLeader->id,
             'leader_id' => null,
         ]);
+
+        if ($summary['created'] > 0) {
+            app(SystemAuditService::class)->record(
+                $subLeader,
+                'assistant_contacts_imported',
+                null,
+                'Toploker ('.$summary['created'].' kontak)',
+                null,
+                [
+                    'channel' => User::MARKETING_CHANNEL_TOPLOKER,
+                    'created' => $summary['created'],
+                    'skipped_duplicate' => $summary['skipped_duplicate'],
+                    'skipped_invalid' => $summary['skipped_invalid'],
+                ]
+            );
+        }
 
         $distributionText = '';
         if (isset($summary['distribution']) && ! empty($summary['distribution'])) {

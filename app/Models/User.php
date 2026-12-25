@@ -4,6 +4,8 @@ namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Database\Factories\UserFactory;
+use Filament\Models\Contracts\FilamentUser;
+use Filament\Panel;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Builder;
@@ -15,15 +17,17 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
 
-#[Fillable(['name', 'email', 'password', 'role', 'leader_id', 'team_id', 'marketing_channel'])]
+#[Fillable(['name', 'email', 'password', 'role', 'leader_id', 'team_id', 'marketing_channel', 'is_active', 'last_activity_at'])]
 #[Hidden(['password', 'remember_token'])]
 /**
  * @mixin Builder
  */
-class User extends Authenticatable
+class User extends Authenticatable implements FilamentUser
 {
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    public const ROLE_OWNER = 'owner';
 
     public const ROLE_SUPERADMIN = 'superadmin';
 
@@ -46,6 +50,32 @@ class User extends Authenticatable
     public const TARGET_TOPMATCH = 200;
 
     public const TARGET_KERJA_MALAM = 200;
+
+    /**
+     * Returns all valid system roles.
+     *
+     * @return array<string>
+     */
+    public static function allRoles(): array
+    {
+        return [
+            self::ROLE_OWNER,
+            self::ROLE_SUPERADMIN,
+            self::ROLE_LEADER,
+            self::ROLE_SUB_LEADER,
+        ];
+    }
+
+    public function roleLabel(): string
+    {
+        return match ($this->role) {
+            self::ROLE_OWNER => 'Owner',
+            self::ROLE_SUPERADMIN => 'Superadmin',
+            self::ROLE_LEADER => 'Marketing Utama',
+            self::ROLE_SUB_LEADER => 'Asisten Marketing',
+            default => (string) $this->role,
+        };
+    }
 
     /**
      * Returns all valid marketing channel values.
@@ -156,6 +186,8 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_active' => 'boolean',
+            'last_activity_at' => 'datetime',
         ];
     }
 
@@ -199,6 +231,11 @@ class User extends Authenticatable
         return $this->hasMany(ContactChannelHistory::class, 'marketing_user_id');
     }
 
+    public function isOwner(): bool
+    {
+        return $this->role === self::ROLE_OWNER;
+    }
+
     public function isSuperAdmin(): bool
     {
         return $this->role === self::ROLE_SUPERADMIN;
@@ -212,5 +249,19 @@ class User extends Authenticatable
     public function isSubLeader(): bool
     {
         return $this->role === self::ROLE_SUB_LEADER;
+    }
+
+    public function isActive(): bool
+    {
+        return $this->is_active ?? true;
+    }
+
+    public function canAccessPanel(Panel $panel): bool
+    {
+        if ($panel->getId() === 'owner') {
+            return $this->isOwner() && $this->isActive();
+        }
+
+        return false;
     }
 }

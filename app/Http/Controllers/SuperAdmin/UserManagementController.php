@@ -8,6 +8,7 @@ use App\Models\ContactCopyBatch;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\ContactImportService;
+use App\Services\SystemAuditService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -82,7 +83,16 @@ class UserManagementController extends Controller
             'name' => ['required', 'string', 'max:255', Rule::unique('teams', 'name')],
         ]);
 
-        Team::create($validated);
+        $team = Team::create($validated);
+
+        app(SystemAuditService::class)->record(
+            $request->user(),
+            'team_created',
+            $team,
+            $team->name,
+            null,
+            ['name' => $team->name]
+        );
 
         return back()->with('success', 'Tim berhasil dibuat.');
     }
@@ -96,7 +106,7 @@ class UserManagementController extends Controller
             ...$this->leaderAssignmentRules(),
         ]);
 
-        User::create([
+        $leader = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => bcrypt($validated['password']),
@@ -104,6 +114,19 @@ class UserManagementController extends Controller
             'team_id' => $validated['team_id'] ?? null,
             'marketing_channel' => $validated['marketing_channel'],
         ]);
+
+        app(SystemAuditService::class)->record(
+            $request->user(),
+            'user_created',
+            $leader,
+            $leader->name,
+            null,
+            [
+                'role' => $leader->role,
+                'team_id' => $leader->team_id,
+                'marketing_channel' => $leader->marketing_channel,
+            ]
+        );
 
         $channelLabel = match ($validated['marketing_channel']) {
             User::MARKETING_CHANNEL_TOPMATCH => 'Topmatch',
@@ -147,6 +170,20 @@ class UserManagementController extends Controller
             $user->teams()->sync($validated['team_ids']);
         }
 
+        app(SystemAuditService::class)->record(
+            $request->user(),
+            'user_created',
+            $user,
+            $user->name,
+            null,
+            [
+                'role' => $user->role,
+                'team_ids' => $validated['team_ids'],
+                'marketing_channel' => $user->marketing_channel,
+                'leader_id' => $user->leader_id,
+            ]
+        );
+
         $channelLabel = $channel === User::MARKETING_CHANNEL_TOPMATCH ? 'Topmatch' : 'Toploker';
 
         return back()->with('success', "Asisten Marketing {$channelLabel} berhasil dibuat.");
@@ -157,14 +194,30 @@ class UserManagementController extends Controller
         abort_unless($user->isLeader() || $user->isSubLeader(), 403);
         if ($user->isLeader()) {
             $validated = $request->validate(['team_id' => ['required', Rule::exists('teams', 'id')], 'marketing_channel' => ['sometimes', 'required', Rule::in(User::allMarketingChannels())]]);
-            DB::transaction(function () use ($user, $validated): void {
+            DB::transaction(function () use ($request, $user, $validated): void {
                 $locked = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
                 if (ContactCopyBatch::where('user_id', $locked->id)->unresolved()->exists()) {
                     throw ValidationException::withMessages(['team_id' => 'Selesaikan reservasi copy sebelum mengubah tim atau channel.']);
                 }
+                $old = [
+                    'team_id' => $locked->team_id,
+                    'marketing_channel' => $locked->marketing_channel,
+                ];
                 $assignment = $validated + ['marketing_channel' => $locked->marketing_channel ?? User::MARKETING_CHANNEL_TOPLOKER];
                 $assignment = Validator::make($assignment, $this->leaderAssignmentRules())->validate();
                 $locked->update($assignment);
+
+                app(SystemAuditService::class)->record(
+                    $request->user(),
+                    'user_assignment_updated',
+                    $locked,
+                    $locked->name,
+                    $old,
+                    [
+                        'team_id' => $locked->team_id,
+                        'marketing_channel' => $locked->marketing_channel,
+                    ]
+                );
             });
         } else {
             $validated = $request->validate([
@@ -172,9 +225,25 @@ class UserManagementController extends Controller
                 'team_ids.*' => ['required', 'integer', 'distinct', Rule::exists('teams', 'id')],
                 'leader_id' => ['nullable', Rule::exists('users', 'id')->where(fn ($q) => $q->where('role', User::ROLE_LEADER)->where('marketing_channel', $user->marketing_channel))],
             ]);
-            DB::transaction(function () use ($user, $validated): void {
+            DB::transaction(function () use ($request, $user, $validated): void {
+                $old = [
+                    'team_ids' => $user->inputTeamIds(),
+                    'leader_id' => $user->leader_id,
+                ];
                 $user->teams()->sync($validated['team_ids']);
                 $user->update(['team_id' => $validated['team_ids'][0], 'leader_id' => $validated['leader_id'] ?? null]);
+
+                app(SystemAuditService::class)->record(
+                    $request->user(),
+                    'user_assignment_updated',
+                    $user,
+                    $user->name,
+                    $old,
+                    [
+                        'team_ids' => $validated['team_ids'],
+                        'leader_id' => $user->leader_id,
+                    ]
+                );
             });
         }
 
@@ -236,6 +305,20 @@ class UserManagementController extends Controller
             'imported_by_name' => Auth::user()->name,
         ]);
 
+        app(SystemAuditService::class)->record(
+            $request->user(),
+            'contacts_imported',
+            null,
+            'Team #'.$validated['team_id'],
+            null,
+            [
+                'team_id' => (int) $validated['team_id'],
+                'created' => $summary['created'],
+                'skipped_duplicate' => $summary['skipped_duplicate'],
+                'skipped_invalid' => $summary['skipped_invalid'],
+            ]
+        );
+
         return back()->with(
             'success',
             "Import selesai. Berhasil: {$summary['created']}, Duplikat: {$summary['skipped_duplicate']}, Tidak valid / data tidak lengkap: {$summary['skipped_invalid']}."
@@ -258,6 +341,13 @@ class UserManagementController extends Controller
             'password' => Hash::make(self::DEFAULT_RESET_PASSWORD),
             'remember_token' => Str::random(60),
         ])->save();
+
+        app(SystemAuditService::class)->record(
+            $request->user(),
+            'user_password_reset',
+            $user,
+            $user->name
+        );
 
         $message = "Password {$user->name} berhasil direset ke password default.";
 
@@ -282,7 +372,7 @@ class UserManagementController extends Controller
             return back()->withErrors(['user' => 'Hanya user marketing yang dapat dihapus.']);
         }
 
-        DB::transaction(function () use ($user): void {
+        DB::transaction(function () use ($request, $user): void {
             $user = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             if (ContactCopyBatch::where('user_id', $user->id)->unresolved()->exists()) {
                 throw ValidationException::withMessages(['user' => 'Selesaikan reservasi copy sebelum menghapus akun.']);
@@ -298,7 +388,23 @@ class UserManagementController extends Controller
                 Contact::where('sub_leader_id', $user->id)->update(['sub_leader_id' => null]);
             }
 
+            $snapshot = [
+                'name' => $user->name,
+                'email' => $user->email,
+                'role' => $user->role,
+                'team_id' => $user->team_id,
+                'marketing_channel' => $user->marketing_channel,
+            ];
+
             $user->delete();
+
+            app(SystemAuditService::class)->record(
+                $request->user(),
+                'user_deleted',
+                $user,
+                $snapshot['name'],
+                $snapshot
+            );
 
         });
 
