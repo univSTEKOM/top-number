@@ -126,12 +126,16 @@
             </div>
         </x-filament::section>
 
-        @if ($data['totalConfirmedCopies'] === 0 && $data['totalLegacyContacted'] > 0)
+        @php
+            $isLegacyOnlyPeriod = $data['totalConfirmedCopies'] === 0 && $data['totalLegacyContacted'] > 0;
+        @endphp
+
+        @if ($isLegacyOnlyPeriod)
             <div class="owner-kpi-card" style="border-left: 4px solid #f59e0b;">
                 <div class="owner-kpi-sub">
-                    <strong>Catatan Data Historis (Status Lama):</strong>
-                    Pada rentang tanggal ini belum terdapat aktivitas <em>copy clipboard</em> terkonfirmasi karena mekanisme copy baru aktif setelah pembaruan Marketing Channel.
-                    Sistem tetap menampilkan <strong>{{ number_format($data['totalLegacyContacted']) }}</strong> bukti <strong>Status Lama (Sudah Dihubungi)</strong> secara terpisah agar rekap historis tetap terlihat tanpa mengubah aturan target copy baru.
+                    <strong>Mode Rekap Historis (Status Lama):</strong>
+                    Pada rentang tanggal ini belum terdapat aktivitas <em>copy clipboard</em> terkonfirmasi (<strong>0</strong>) karena mekanisme copy batch baru aktif pada tahap pembaruan Marketing Channel.
+                    Kartu di bawah menampilkan <strong>{{ number_format($data['totalLegacyContacted']) }}</strong> catatan <strong>Status Lama (Sudah Dihubungi)</strong> sebagai metrik utama periode lama tanpa mengubah data bukti copy baru.
                 </div>
             </div>
         @endif
@@ -140,12 +144,18 @@
         <div class="owner-grid-4">
             <div class="owner-kpi-card">
                 <div class="owner-kpi-header">
-                    <span class="owner-kpi-title">Total Aktivitas Copy</span>
-                    <x-filament::badge color="primary">{{ $daysCount }} Hari</x-filament::badge>
+                    <span class="owner-kpi-title">{{ $isLegacyOnlyPeriod ? 'Aktivitas Historis (Status Lama)' : 'Total Aktivitas Copy' }}</span>
+                    <x-filament::badge :color="$isLegacyOnlyPeriod ? 'warning' : 'primary'">{{ $daysCount }} Hari</x-filament::badge>
                 </div>
-                <div class="owner-kpi-value">{{ number_format($data['totalConfirmedCopies']) }}</div>
+                <div class="owner-kpi-value">
+                    {{ number_format($isLegacyOnlyPeriod ? $data['totalLegacyContacted'] : $data['totalConfirmedCopies']) }}
+                </div>
                 <div class="owner-kpi-sub">
-                    <div>Status Lama (Dihubungi): <strong>{{ number_format($data['totalLegacyContacted']) }}</strong></div>
+                    @if ($isLegacyOnlyPeriod)
+                        <div>Copy terkonfirmasi: <strong>0</strong> (fitur belum aktif)</div>
+                    @else
+                        <div>Status Lama (Dihubungi): <strong>{{ number_format($data['totalLegacyContacted']) }}</strong></div>
+                    @endif
                     <div>Input Asisten (kohort periode): <strong>{{ number_format($data['totalAssistantInputs']) }}</strong></div>
                 </div>
             </div>
@@ -157,8 +167,13 @@
                         \App\Models\User::MARKETING_CHANNEL_KERJA_MALAM => 'warning',
                         default => 'info',
                     };
-                    $pct = min(100, max(0, (float) $ch['achievement_pct']));
-                    $barClass = $ch['achievement_pct'] >= 100 ? 'is-success' : ($ch['achievement_pct'] >= 50 ? 'is-info' : 'is-warning');
+                    $channelLegacyMode = $ch['copied_in_range'] === 0 && $ch['legacy_in_range'] > 0;
+                    $displayCount = $channelLegacyMode ? $ch['legacy_in_range'] : $ch['copied_in_range'];
+                    $displayPct = $channelLegacyMode && $ch['combined_target'] > 0
+                        ? round(($ch['legacy_in_range'] / $ch['combined_target']) * 100, 1)
+                        : (float) $ch['achievement_pct'];
+                    $pct = min(100, max(0, $displayPct));
+                    $barClass = $displayPct >= 100 ? 'is-success' : ($displayPct >= 50 ? 'is-info' : 'is-warning');
                 @endphp
                 <div class="owner-kpi-card">
                     <div class="owner-kpi-header">
@@ -167,17 +182,31 @@
                             Target {{ number_format($ch['daily_target']) }}/hari
                         </x-filament::badge>
                     </div>
-                    <div class="owner-kpi-value">{{ number_format($ch['copied_in_range']) }}</div>
+                    <div>
+                        <span class="owner-kpi-value">{{ number_format($displayCount) }}</span>
+                        @if ($channelLegacyMode)
+                            <span class="owner-muted" style="margin-left: 0.25rem;">status lama</span>
+                        @endif
+                    </div>
                     <div class="owner-progress-track">
                         <div class="owner-progress-bar {{ $barClass }}" style="width: {{ $pct }}%"></div>
                     </div>
                     <div class="owner-kpi-sub">
-                        <div>
-                            Target periode: <strong>{{ number_format($ch['combined_target']) }}</strong> &bull;
-                            Pencapaian: <strong>{{ $ch['achievement_pct'] }}%</strong>
-                            ({{ $ch['active_leaders'] }} MU aktif)
-                        </div>
-                        <div>Status lama (dihubungi): <strong>{{ number_format($ch['legacy_in_range']) }}</strong></div>
+                        @if ($channelLegacyMode)
+                            <div>
+                                Target periode: <strong>{{ number_format($ch['combined_target']) }}</strong> &bull;
+                                Ref. historis: <strong>{{ $displayPct }}%</strong>
+                                ({{ $ch['active_leaders'] }} MU aktif)
+                            </div>
+                            <div>Copy terkonfirmasi: <strong>0</strong> &bull; Status lama: <strong>{{ number_format($ch['legacy_in_range']) }}</strong></div>
+                        @else
+                            <div>
+                                Target periode: <strong>{{ number_format($ch['combined_target']) }}</strong> &bull;
+                                Pencapaian: <strong>{{ $ch['achievement_pct'] }}%</strong>
+                                ({{ $ch['active_leaders'] }} MU aktif)
+                            </div>
+                            <div>Status lama (dihubungi): <strong>{{ number_format($ch['legacy_in_range']) }}</strong></div>
+                        @endif
                     </div>
                 </div>
             @endforeach
@@ -216,8 +245,13 @@
                                     \App\Models\User::MARKETING_CHANNEL_KERJA_MALAM => 'warning',
                                     default => 'info',
                                 };
-                                $pctWidth = min(100, max(0, (float) $row['achievement_pct']));
-                                $pctBarClass = $row['achievement_pct'] >= 100 ? 'is-success' : ($row['achievement_pct'] >= 50 ? 'is-info' : 'is-warning');
+                                $legacyCount = (int) ($row['legacy_contacted'] ?? 0);
+                                $rowLegacyMode = $row['copied'] === 0 && $legacyCount > 0;
+                                $displayRowPct = $rowLegacyMode && $row['period_target'] > 0
+                                    ? round(($legacyCount / $row['period_target']) * 100, 1)
+                                    : (float) $row['achievement_pct'];
+                                $pctWidth = min(100, max(0, $displayRowPct));
+                                $pctBarClass = $displayRowPct >= 100 ? 'is-success' : ($displayRowPct >= 50 ? 'is-info' : 'is-warning');
                             @endphp
                             <tr>
                                 <td>
@@ -230,17 +264,20 @@
                                     <x-filament::badge :color="$chColor">{{ $row['channel_label'] }}</x-filament::badge>
                                 </td>
                                 <td class="owner-num owner-strong">{{ number_format($row['copied']) }}</td>
-                                <td class="owner-num">{{ number_format($row['legacy_contacted'] ?? 0) }}</td>
+                                <td class="owner-num owner-strong">{{ number_format($legacyCount) }}</td>
                                 <td class="owner-num owner-muted">{{ number_format($row['period_target']) }}</td>
                                 <td class="owner-num">
                                     <div class="owner-inline-progress">
                                         <div class="owner-inline-track">
                                             <div class="owner-progress-bar {{ $pctBarClass }}" style="width: {{ $pctWidth }}%"></div>
                                         </div>
-                                        <span class="{{ $row['achievement_pct'] >= 100 ? 'owner-pill-success' : 'owner-pill-warning' }}">
-                                            {{ $row['achievement_pct'] }}%
+                                        <span class="{{ $displayRowPct >= 100 ? 'owner-pill-success' : 'owner-pill-warning' }}">
+                                            {{ $displayRowPct }}%
                                         </span>
                                     </div>
+                                    @if ($rowLegacyMode)
+                                        <div class="owner-muted" style="font-size: 0.7rem;">Ref. status lama (copy: 0%)</div>
+                                    @endif
                                 </td>
                             </tr>
                         @empty

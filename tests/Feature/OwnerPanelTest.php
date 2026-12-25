@@ -671,8 +671,8 @@ class OwnerPanelTest extends TestCase
         Livewire::test(OwnerReports::class)
             ->set('startDate', $legacyDay)
             ->set('endDate', $legacyDay)
-            ->assertSee('Catatan Data Historis (Status Lama)')
-            ->assertSee('Status Lama (Dihubungi)');
+            ->assertSee('Mode Rekap Historis (Status Lama)')
+            ->assertSee('Aktivitas Historis (Status Lama)');
     }
 
     public function test_owner_can_toggle_account_status_reset_password_and_monitor_superadmin_and_reservation_audit(): void
