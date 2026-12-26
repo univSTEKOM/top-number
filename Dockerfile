@@ -60,9 +60,11 @@ RUN echo "ServerName localhost" >> /etc/apache2/apache2.conf
 
 EXPOSE 80
 
-CMD php artisan config:clear && \
-    php artisan cache:clear && \
-    php artisan view:clear && \
+CMD php artisan optimize:clear && \
+    php artisan filament:optimize-clear && \
     php artisan migrate --force && \
     php artisan db:seed --class=SuperAdminSeeder --force && \
+    php artisan config:cache && \
+    php artisan view:cache && \
+    php artisan filament:optimize && \
     apache2-foreground

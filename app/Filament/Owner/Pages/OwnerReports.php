@@ -186,7 +186,7 @@ class OwnerReports extends Page
 
         $analytics = app(OwnerAnalyticsService::class);
 
-        $channelPerformance = $analytics->getChannelPerformance($start, $end);
+        $channelPerformance = $analytics->getChannelPerformance($start, $end, includeSummaryTotals: false);
         $leaderRanking = $analytics->getLeaderPerformance($start, $end, $teamId, $channel, $leaderId);
         $assistantRanking = $analytics->getAssistantPerformance($start, $end, $teamId, $channel, $assistantId);
         $teamComparison = $analytics->getTeamPerformance($start, $end);

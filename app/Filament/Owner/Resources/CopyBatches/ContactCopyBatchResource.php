@@ -47,7 +47,7 @@ class ContactCopyBatchResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()
-            ->with(['team:id,name', 'items', 'attempts', 'events'])
+            ->with(['team:id,name'])
             ->withCount(['items', 'events']);
     }
 

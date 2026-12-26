@@ -89,42 +89,54 @@ class OwnerAnalyticsService
             })
             ->count();
 
-        $copiedTotal = MarketingActivity::confirmedCopies()->count();
-        $copiedToday = MarketingActivity::confirmedCopies()
-            ->whereBetween('occurred_at', [$todayStart, $todayEnd])
-            ->count();
-        $copiedThisMonth = MarketingActivity::confirmedCopies()
-            ->whereBetween('occurred_at', [$monthStart, $monthEnd])
-            ->count();
+        $activityStats = MarketingActivity::query()
+            ->selectRaw("
+                SUM(CASE WHEN source = 'clipboard_copy' AND is_contacted = 1 THEN 1 ELSE 0 END) as copied_total,
+                SUM(CASE WHEN source = 'clipboard_copy' AND is_contacted = 1 AND occurred_at BETWEEN ? AND ? THEN 1 ELSE 0 END) as copied_today,
+                SUM(CASE WHEN source = 'clipboard_copy' AND is_contacted = 1 AND occurred_at BETWEEN ? AND ? THEN 1 ELSE 0 END) as copied_this_month,
+                SUM(CASE WHEN source = 'legacy_status' AND is_contacted = 1 THEN 1 ELSE 0 END) as legacy_contacted_total,
+                SUM(CASE WHEN source = 'administrative_hold' THEN 1 ELSE 0 END) as admin_hold_total
+            ", [$todayStart, $todayEnd, $monthStart, $monthEnd])
+            ->first();
 
-        $legacyContactedTotal = MarketingActivity::query()
-            ->where('source', 'legacy_status')
-            ->where('is_contacted', true)
-            ->count();
-
-        $adminHoldTotal = MarketingActivity::query()
-            ->where('source', 'administrative_hold')
-            ->count();
+        $copiedTotal = (int) ($activityStats->copied_total ?? 0);
+        $copiedToday = (int) ($activityStats->copied_today ?? 0);
+        $copiedThisMonth = (int) ($activityStats->copied_this_month ?? 0);
+        $legacyContactedTotal = (int) ($activityStats->legacy_contacted_total ?? 0);
+        $adminHoldTotal = (int) ($activityStats->admin_hold_total ?? 0);
 
         $inputsToday = Contact::query()->whereBetween('created_at', [$todayStart, $todayEnd])->count()
             + ContactHistory::query()->whereBetween('original_created_at', [$todayStart, $todayEnd])->count();
 
-        $pendingRequestsCount = NumberRequest::query()
-            ->where('status', NumberRequest::STATUS_PENDING)
-            ->count();
-        $approvedRequestsCount = NumberRequest::query()
-            ->where('status', NumberRequest::STATUS_APPROVED)
-            ->count();
-        $rejectedRequestsCount = NumberRequest::query()
-            ->where('status', NumberRequest::STATUS_REJECTED)
-            ->count();
+        $requestStats = NumberRequest::query()
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
 
-        $unresolvedBatchesCount = ContactCopyBatch::query()->unresolved()->count();
-        $reviewBatchesCount = ContactCopyBatch::query()->where('needs_review', true)->count();
-        $uncertainBatchesCount = ContactCopyBatch::query()
-            ->unresolved()
-            ->where('clipboard_uncertain', true)
-            ->count();
+        $pendingRequestsCount = (int) ($requestStats[NumberRequest::STATUS_PENDING] ?? 0);
+        $approvedRequestsCount = (int) ($requestStats[NumberRequest::STATUS_APPROVED] ?? 0);
+        $rejectedRequestsCount = (int) ($requestStats[NumberRequest::STATUS_REJECTED] ?? 0);
+
+        $batchStats = ContactCopyBatch::query()
+            ->selectRaw("
+                SUM(CASE WHEN status IN ('prepared', 'review') THEN 1 ELSE 0 END) as unresolved_count,
+                SUM(CASE WHEN needs_review = 1 THEN 1 ELSE 0 END) as review_count,
+                SUM(CASE WHEN status IN ('prepared', 'review') AND clipboard_uncertain = 1 THEN 1 ELSE 0 END) as uncertain_count
+            ")
+            ->first();
+
+        $unresolvedBatchesCount = (int) ($batchStats->unresolved_count ?? 0);
+        $reviewBatchesCount = (int) ($batchStats->review_count ?? 0);
+        $uncertainBatchesCount = (int) ($batchStats->uncertain_count ?? 0);
+
+        $userStats = User::query()
+            ->selectRaw('
+                SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) as active_count,
+                SUM(CASE WHEN is_active = 0 THEN 1 ELSE 0 END) as inactive_count,
+                SUM(CASE WHEN role = ? THEN 1 ELSE 0 END) as leaders_count,
+                SUM(CASE WHEN role = ? THEN 1 ELSE 0 END) as sub_leaders_count
+            ', [User::ROLE_LEADER, User::ROLE_SUB_LEADER])
+            ->first();
 
         return [
             'active_period' => $activePeriod,
@@ -151,10 +163,10 @@ class OwnerAnalyticsService
             'review_batches_count' => $reviewBatchesCount,
             'uncertain_batches_count' => $uncertainBatchesCount,
             'teams_count' => Team::query()->count(),
-            'active_users_count' => User::query()->where('is_active', true)->count(),
-            'inactive_users_count' => User::query()->where('is_active', false)->count(),
-            'leaders_count' => User::query()->where('role', User::ROLE_LEADER)->count(),
-            'sub_leaders_count' => User::query()->where('role', User::ROLE_SUB_LEADER)->count(),
+            'active_users_count' => (int) ($userStats->active_count ?? 0),
+            'inactive_users_count' => (int) ($userStats->inactive_count ?? 0),
+            'leaders_count' => (int) ($userStats->leaders_count ?? 0),
+            'sub_leaders_count' => (int) ($userStats->sub_leaders_count ?? 0),
         ];
     }
 
@@ -163,7 +175,7 @@ class OwnerAnalyticsService
      *
      * @return array<int, array<string, mixed>>
      */
-    public function getChannelPerformance(?Carbon $start = null, ?Carbon $end = null): array
+    public function getChannelPerformance(?Carbon $start = null, ?Carbon $end = null, bool $includeSummaryTotals = true): array
     {
         $start ??= now()->startOfDay();
         $end ??= now()->endOfDay();
@@ -171,33 +183,34 @@ class OwnerAnalyticsService
         $monthStart = now()->startOfMonth();
         $monthEnd = now()->endOfMonth();
 
-        $periodCounts = MarketingActivity::confirmedCopies()
+        $periodRows = MarketingActivity::query()
+            ->where('is_contacted', true)
             ->whereBetween('occurred_at', [$start, $end])
-            ->selectRaw('marketing_channel, COUNT(*) as total')
+            ->whereIn('source', ['clipboard_copy', 'legacy_status'])
+            ->selectRaw("
+                marketing_channel,
+                SUM(CASE WHEN source = 'clipboard_copy' THEN 1 ELSE 0 END) as copied_count,
+                SUM(CASE WHEN source = 'legacy_status' THEN 1 ELSE 0 END) as legacy_count
+            ")
             ->groupBy('marketing_channel')
-            ->pluck('total', 'marketing_channel');
+            ->get()
+            ->keyBy('marketing_channel');
 
-        $monthCounts = MarketingActivity::confirmedCopies()
-            ->whereBetween('occurred_at', [$monthStart, $monthEnd])
-            ->selectRaw('marketing_channel, COUNT(*) as total')
-            ->groupBy('marketing_channel')
-            ->pluck('total', 'marketing_channel');
-
-        $allTimeCounts = MarketingActivity::confirmedCopies()
-            ->selectRaw('marketing_channel, COUNT(*) as total')
-            ->groupBy('marketing_channel')
-            ->pluck('total', 'marketing_channel');
-
-        $legacyPeriodCounts = MarketingActivity::legacyContacted()
-            ->whereBetween('occurred_at', [$start, $end])
-            ->selectRaw('marketing_channel, COUNT(*) as total')
-            ->groupBy('marketing_channel')
-            ->pluck('total', 'marketing_channel');
-
-        $legacyAllTimeCounts = MarketingActivity::legacyContacted()
-            ->selectRaw('marketing_channel, COUNT(*) as total')
-            ->groupBy('marketing_channel')
-            ->pluck('total', 'marketing_channel');
+        $summaryRows = collect();
+        if ($includeSummaryTotals) {
+            $summaryRows = MarketingActivity::query()
+                ->where('is_contacted', true)
+                ->whereIn('source', ['clipboard_copy', 'legacy_status'])
+                ->selectRaw("
+                    marketing_channel,
+                    SUM(CASE WHEN source = 'clipboard_copy' AND occurred_at BETWEEN ? AND ? THEN 1 ELSE 0 END) as copied_month,
+                    SUM(CASE WHEN source = 'clipboard_copy' THEN 1 ELSE 0 END) as copied_all_time,
+                    SUM(CASE WHEN source = 'legacy_status' THEN 1 ELSE 0 END) as legacy_all_time
+                ", [$monthStart, $monthEnd])
+                ->groupBy('marketing_channel')
+                ->get()
+                ->keyBy('marketing_channel');
+        }
 
         $leaders = User::query()
             ->where('role', User::ROLE_LEADER)
@@ -208,7 +221,9 @@ class OwnerAnalyticsService
         foreach (User::allMarketingChannels() as $channel) {
             $dailyTarget = self::dailyTargetForChannel($channel);
             $activeLeaders = $leaders->filter(fn (User $u) => $u->effectiveMarketingChannel() === $channel)->count();
-            $copiedInRange = (int) ($periodCounts[$channel] ?? 0);
+            $periodRow = $periodRows->get($channel);
+            $summaryRow = $summaryRows->get($channel);
+            $copiedInRange = (int) ($periodRow->copied_count ?? 0);
             $combinedTarget = $activeLeaders * $dailyTarget * $days;
 
             $results[] = [
@@ -217,10 +232,10 @@ class OwnerAnalyticsService
                 'daily_target' => $dailyTarget,
                 'active_leaders' => $activeLeaders,
                 'copied_in_range' => $copiedInRange,
-                'copied_this_month' => (int) ($monthCounts[$channel] ?? 0),
-                'copied_all_time' => (int) ($allTimeCounts[$channel] ?? 0),
-                'legacy_in_range' => (int) ($legacyPeriodCounts[$channel] ?? 0),
-                'legacy_all_time' => (int) ($legacyAllTimeCounts[$channel] ?? 0),
+                'copied_this_month' => (int) ($summaryRow->copied_month ?? 0),
+                'copied_all_time' => (int) ($summaryRow->copied_all_time ?? 0),
+                'legacy_in_range' => (int) ($periodRow->legacy_count ?? 0),
+                'legacy_all_time' => (int) ($summaryRow->legacy_all_time ?? 0),
                 'combined_target' => $combinedTarget,
                 'achievement_pct' => $combinedTarget > 0
                     ? round(($copiedInRange / $combinedTarget) * 100, 1)
@@ -327,6 +342,19 @@ class OwnerAnalyticsService
             ->groupBy('team_id')
             ->pluck('total', 'team_id');
 
+        $assistantPivotMap = DB::table('team_user')
+            ->join('users', 'users.id', '=', 'team_user.user_id')
+            ->where('users.role', User::ROLE_SUB_LEADER)
+            ->get(['team_user.team_id', 'team_user.user_id'])
+            ->groupBy('team_id');
+
+        $assistantFallbackMap = User::query()
+            ->where('role', User::ROLE_SUB_LEADER)
+            ->whereDoesntHave('teams')
+            ->whereNotNull('team_id')
+            ->get(['id', 'team_id'])
+            ->groupBy('team_id');
+
         $allTeamIds = collect($teams->keys())
             ->merge($activeTotals->keys())
             ->merge($archiveTotals->keys())
@@ -350,16 +378,16 @@ class OwnerAnalyticsService
             $legacyRangeTotals,
             $pendingIncoming,
             $pendingOutgoing,
-            $leaderCounts
+            $leaderCounts,
+            $assistantPivotMap,
+            $assistantFallbackMap
         ) {
             $key = $teamId === null ? '' : $teamId;
             $team = $teamId ? $teams->get($teamId) : null;
             $assistantsCount = $teamId
-                ? User::query()
-                    ->where('role', User::ROLE_SUB_LEADER)
-                    ->where(fn (Builder $q) => $q
-                        ->whereHas('teams', fn (Builder $t) => $t->where('teams.id', $teamId))
-                        ->orWhere(fn (Builder $fb) => $fb->whereDoesntHave('teams')->where('team_id', $teamId)))
+                ? $assistantPivotMap->get($teamId, collect())->pluck('user_id')
+                    ->merge($assistantFallbackMap->get($teamId, collect())->pluck('id'))
+                    ->unique()
                     ->count()
                 : 0;
 

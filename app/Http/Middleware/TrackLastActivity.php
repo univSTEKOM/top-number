@@ -6,7 +6,6 @@ use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\Response;
 
 class TrackLastActivity
@@ -24,7 +23,7 @@ class TrackLastActivity
                 abort(403, 'Akun Anda sedang dinonaktifkan.');
             }
 
-            if (Schema::hasColumn('users', 'last_activity_at')
+            if (array_key_exists('last_activity_at', $user->getAttributes())
                 && ($user->last_activity_at === null || $user->last_activity_at->lt(now()->subMinute()))) {
                 DB::table('users')
                     ->where('id', $user->id)

@@ -19,6 +19,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Enums\PaginationMode;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
@@ -48,7 +49,6 @@ class ContactResource extends Resource
                 'team:id,name',
                 'subLeader:id,name',
                 'inputBy:id,name',
-                'leader:id,name',
                 'pendingCopyBatch:id,status,actor_name,clipboard_uncertain,needs_review',
                 'contactChannelHistories',
             ]);
@@ -203,6 +203,7 @@ class ContactResource extends Resource
     public static function table(Table $table): Table
     {
         return $table
+            ->paginationMode(PaginationMode::Simple)
             ->defaultSort('created_at', 'desc')
             ->columns([
                 TextColumn::make('masked_phone')
