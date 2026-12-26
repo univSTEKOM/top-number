@@ -144,7 +144,7 @@
         <div class="owner-grid-4">
             <div class="owner-kpi-card">
                 <div class="owner-kpi-header">
-                    <span class="owner-kpi-title">{{ $isLegacyOnlyPeriod ? 'Aktivitas Historis (Status Lama)' : 'Total Aktivitas Copy' }}</span>
+                    <span class="owner-kpi-title">{{ $isLegacyOnlyPeriod ? 'Aktivitas Historis (Status Lama)' : 'Total Nomor Dihubungi' }}</span>
                     <x-filament::badge :color="$isLegacyOnlyPeriod ? 'warning' : 'primary'">{{ $daysCount }} Hari</x-filament::badge>
                 </div>
                 <div class="owner-kpi-value">
@@ -226,7 +226,7 @@
                             <th>Marketing Utama</th>
                             <th>Team Snapshot</th>
                             <th>Channel</th>
-                            <th class="owner-num">Total Copy</th>
+                            <th class="owner-num">Sudah Dihubungi</th>
                             <th class="owner-num">Status Lama</th>
                             <th class="owner-num">Target Periode</th>
                             <th class="owner-num">Pencapaian</th>
@@ -364,9 +364,9 @@
                             <th class="owner-num">Total Kontak</th>
                             <th class="owner-num">Stok Tersedia</th>
                             <th class="owner-num">Invalid / Review</th>
-                            <th class="owner-num">Copy Rentang Ini</th>
+                            <th class="owner-num">Dihubungi Rentang Ini</th>
                             <th class="owner-num">Status Lama</th>
-                            <th class="owner-num">Copy Bulan Ini</th>
+                            <th class="owner-num">Dihubungi Bulan Ini</th>
                         </tr>
                     </thead>
                     <tbody>

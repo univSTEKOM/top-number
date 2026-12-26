@@ -13,7 +13,7 @@ class OwnerDailyActivityChartWidget extends ChartWidget
 
     protected ?string $heading = 'Aktivitas Harian (14 Hari Terakhir)';
 
-    protected ?string $description = 'Perbandingan jumlah nomor berhasil dicopy per channel (berdasarkan waktu copy terkonfirmasi) dan total input harian.';
+    protected ?string $description = 'Perbandingan jumlah nomor yang sudah dihubungi per channel dan total input harian.';
 
     protected int|string|array $columnSpan = 'full';
 
@@ -39,17 +39,17 @@ class OwnerDailyActivityChartWidget extends ChartWidget
             'labels' => $trend['labels'],
             'datasets' => [
                 [
-                    'label' => 'Copy Toploker',
+                    'label' => 'Dihubungi Toploker',
                     'data' => $trend['toploker'],
                     'backgroundColor' => 'rgba(59, 130, 246, 0.75)',
                 ],
                 [
-                    'label' => 'Copy Topmatch',
+                    'label' => 'Dihubungi Topmatch',
                     'data' => $trend['topmatch'],
                     'backgroundColor' => 'rgba(139, 92, 246, 0.75)',
                 ],
                 [
-                    'label' => 'Copy Kerja Malam',
+                    'label' => 'Dihubungi Kerja Malam',
                     'data' => $trend['kerja_malam'],
                     'backgroundColor' => 'rgba(245, 158, 11, 0.75)',
                 ],

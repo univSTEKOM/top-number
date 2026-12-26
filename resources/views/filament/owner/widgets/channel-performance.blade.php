@@ -1,7 +1,7 @@
 <x-filament-widgets::widget>
     <x-filament::section
         heading="Performa Channel Hari Ini"
-        description="Target tetap: Toploker 300/hari, Topmatch 200/hari, Kerja Malam 200/hari (berdasarkan aktivitas copy terkonfirmasi)."
+        description="Target tetap: Toploker 300/hari, Topmatch 200/hari, Kerja Malam 200/hari (berdasarkan nomor yang sudah dihubungi)."
     >
         <div class="owner-grid-3">
             @foreach ($channels as $row)
@@ -23,7 +23,7 @@
                     </div>
                     <div>
                         <span class="owner-kpi-value">{{ number_format($row['copied_in_range']) }}</span>
-                        <span class="owner-muted" style="margin-left: 0.25rem;">copy hari ini</span>
+                        <span class="owner-muted" style="margin-left: 0.25rem;">dihubungi hari ini</span>
                     </div>
                     <div class="owner-progress-track">
                         <div class="owner-progress-bar {{ $barClass }}" style="width: {{ $pct }}%"></div>
@@ -31,7 +31,7 @@
                     <div class="owner-kpi-sub">
                         <div>Akun Marketing Utama aktif: <strong>{{ number_format($row['active_leaders']) }}</strong></div>
                         <div>Target gabungan hari ini: <strong>{{ number_format($row['combined_target']) }}</strong> ({{ $row['achievement_pct'] }}%)</div>
-                        <div>Bulan ini: <strong>{{ number_format($row['copied_this_month']) }}</strong> &bull; Copy historis: <strong>{{ number_format($row['copied_all_time']) }}</strong></div>
+                        <div>Bulan ini: <strong>{{ number_format($row['copied_this_month']) }}</strong> &bull; Total historis: <strong>{{ number_format($row['copied_all_time']) }}</strong></div>
                         <div>Status lama (dihubungi): <strong>{{ number_format($row['legacy_all_time']) }}</strong></div>
                     </div>
                 </div>

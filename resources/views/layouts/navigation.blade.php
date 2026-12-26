@@ -12,6 +12,12 @@
 
     if (Auth::user()->isSuperAdmin()) {
         $moduleItems[] = [
+            'label' => 'Panel Filament (/admin)',
+            'href' => url('/admin'),
+            'active' => false,
+            'icon' => 'dashboard',
+        ];
+        $moduleItems[] = [
             'label' => 'Manajemen User',
             'href' => route('superadmin.users.index'),
             'active' => request()->routeIs('superadmin.users.*') || request()->routeIs('superadmin.sub-leaders.*') || request()->routeIs('superadmin.leaders.*'),

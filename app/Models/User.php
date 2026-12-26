@@ -258,10 +258,14 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        if ($panel->getId() === 'owner') {
-            return $this->isOwner() && $this->isActive();
+        if (! $this->isActive()) {
+            return false;
         }
 
-        return false;
+        return match ($panel->getId()) {
+            'owner' => $this->isOwner(),
+            'admin' => $this->isSuperAdmin(),
+            default => false,
+        };
     }
 }
