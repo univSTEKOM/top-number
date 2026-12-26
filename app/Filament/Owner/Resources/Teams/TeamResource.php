@@ -89,14 +89,14 @@ class TeamResource extends Resource
                                 ->count())
                             ->numeric(),
                         TextEntry::make('copied_today')
-                            ->label('Copy Terkonfirmasi Hari Ini')
+                            ->label('Sudah Dihubungi Hari Ini')
                             ->state(fn (Team $record): int => MarketingActivity::confirmedCopies()
                                 ->where('team_id', $record->id)
                                 ->whereBetween('occurred_at', [now()->startOfDay(), now()->endOfDay()])
                                 ->count())
                             ->numeric(),
                         TextEntry::make('copied_month')
-                            ->label('Copy Terkonfirmasi Bulan Ini')
+                            ->label('Sudah Dihubungi Bulan Ini')
                             ->state(fn (Team $record): int => MarketingActivity::confirmedCopies()
                                 ->where('team_id', $record->id)
                                 ->whereBetween('occurred_at', [now()->startOfMonth(), now()->endOfMonth()])
@@ -177,7 +177,7 @@ class TeamResource extends Resource
                     ->sortable(),
 
                 TextColumn::make('available_stock')
-                    ->label('Stok Siap Copy')
+                    ->label('Stok Tersedia')
                     ->state(fn (Team $record): int => Contact::query()
                         ->where('team_id', $record->id)
                         ->where('period_key', Contact::activePeriodKey())
@@ -191,7 +191,7 @@ class TeamResource extends Resource
                     ->sortable(),
 
                 TextColumn::make('copied_today')
-                    ->label('Copy Hari Ini')
+                    ->label('Dihubungi Hari Ini')
                     ->state(fn (Team $record): int => MarketingActivity::confirmedCopies()
                         ->where('team_id', $record->id)
                         ->whereBetween('occurred_at', [now()->startOfDay(), now()->endOfDay()])
@@ -199,7 +199,7 @@ class TeamResource extends Resource
                     ->numeric(),
 
                 TextColumn::make('copied_month')
-                    ->label('Copy Bulan Ini')
+                    ->label('Dihubungi Bulan Ini')
                     ->state(fn (Team $record): int => MarketingActivity::confirmedCopies()
                         ->where('team_id', $record->id)
                         ->whereBetween('occurred_at', [now()->startOfMonth(), now()->endOfMonth()])

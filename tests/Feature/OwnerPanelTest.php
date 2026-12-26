@@ -158,6 +158,7 @@ class OwnerPanelTest extends TestCase
 
         $ownerUrls = [
             '/owner',
+            '/owner/profile',
             OwnerReports::getUrl(),
             UserResource::getUrl('index'),
             UserResource::getUrl('create'),

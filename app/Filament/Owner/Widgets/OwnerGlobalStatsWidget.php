@@ -44,11 +44,11 @@ class OwnerGlobalStatsWidget extends StatsOverviewWidget
                 )
                 ->color('primary'),
 
-            Stat::make('Stok Tersedia (Siap Copy)', number_format($metrics['available_stock']))
+            Stat::make('Stok Tersedia', number_format($metrics['available_stock']))
                 ->description('Periode aktif '.$metrics['active_period'].' (valid & bebas reservasi)')
                 ->color('success'),
 
-            Stat::make('Nomor Sudah Dicopy', number_format($metrics['copied_total']))
+            Stat::make('Nomor Sudah Dihubungi', number_format($metrics['copied_total']))
                 ->description(
                     'Hari ini: '.number_format($metrics['copied_today'])
                     .' | Bulan ini: '.number_format($metrics['copied_this_month'])

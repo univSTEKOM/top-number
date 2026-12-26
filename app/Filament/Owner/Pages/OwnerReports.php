@@ -134,7 +134,7 @@ class OwnerReports extends Page
                 'Marketing Utama (Snapshot)',
                 'Team',
                 'Channel',
-                'Total Copy',
+                'Sudah Dihubungi',
                 'Status Lama (Dihubungi)',
                 'Target Periode',
                 'Pencapaian (%)',

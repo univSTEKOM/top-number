@@ -1,7 +1,7 @@
 <x-filament-widgets::widget>
     <x-filament::section
         heading="Performa Marketing Utama Hari Ini"
-        description="Berdasarkan bukti copy terkonfirmasi dan snapshot penugasan saat aktivitas terjadi."
+        description="Berdasarkan bukti nomor yang sudah dihubungi dan snapshot penugasan saat aktivitas terjadi."
     >
         <div class="owner-table-wrap">
             <table class="owner-table">
@@ -11,7 +11,7 @@
                         <th>Marketing Utama</th>
                         <th>Team</th>
                         <th>Channel</th>
-                        <th class="owner-num">Copy Hari Ini</th>
+                        <th class="owner-num">Dihubungi Hari Ini</th>
                         <th class="owner-num">Target Harian</th>
                         <th class="owner-num">Pencapaian</th>
                     </tr>

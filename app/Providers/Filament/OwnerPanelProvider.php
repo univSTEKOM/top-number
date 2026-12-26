@@ -29,6 +29,7 @@ class OwnerPanelProvider extends PanelProvider
             ->id('owner')
             ->path('owner')
             ->spa()
+            ->profile(isSimple: false)
             ->brandName('Rekap Nomor — Owner')
             ->authGuard('web')
             ->strictAuthorization()

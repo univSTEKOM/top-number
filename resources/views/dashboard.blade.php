@@ -139,6 +139,16 @@
                     </div>
                 @endif
             @else
+                <div class="panel fade-in-up border-emerald-200 bg-emerald-50/70">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="section-title text-emerald-900">Panel Superadmin Tersedia di Filament</h3>
+                            <p class="section-subtitle text-emerald-800">Kelola user, tim, kontak, import, arsip, laporan aktivitas, dan reservasi copy melalui antarmuka Filament terbaru.</p>
+                        </div>
+                        <a href="{{ url('/admin') }}" class="btn-main">Buka Panel Superadmin</a>
+                    </div>
+                </div>
+
                 <div class="stats-grid stagger lg:grid-cols-4">
                     <div class="stat-card fade-in-up">
                         <p class="text-sm font-medium text-slate-500">Total Marketing Utama</p>

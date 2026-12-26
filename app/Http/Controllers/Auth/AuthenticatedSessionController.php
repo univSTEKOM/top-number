@@ -39,6 +39,10 @@ class AuthenticatedSessionController extends Controller
             return redirect()->intended('/owner');
         }
 
+        if ($user?->isSuperAdmin()) {
+            return redirect()->intended('/admin');
+        }
+
         return redirect()->intended(route('dashboard', absolute: false));
     }
 

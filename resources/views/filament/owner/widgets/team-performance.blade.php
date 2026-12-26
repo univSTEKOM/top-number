@@ -1,7 +1,7 @@
 <x-filament-widgets::widget>
     <x-filament::section
         heading="Stok & Performa Setiap Team"
-        description="Total kontak (aktif & arsip), ketersediaan stok periode berjalan, dan hasil copy terkonfirmasi lintas team."
+        description="Total kontak (aktif & arsip), ketersediaan stok periode berjalan, dan jumlah sudah dihubungi lintas team."
     >
         <div class="owner-table-wrap">
             <table class="owner-table">
@@ -14,8 +14,8 @@
                         <th class="owner-num">Belum Dihubungi</th>
                         <th class="owner-num">Sudah Dihubungi</th>
                         <th class="owner-num">Invalid / Review</th>
-                        <th class="owner-num">Copy Hari Ini</th>
-                        <th class="owner-num">Copy Bulan Ini</th>
+                        <th class="owner-num">Dihubungi Hari Ini</th>
+                        <th class="owner-num">Dihubungi Bulan Ini</th>
                         <th class="owner-num">Req Pending</th>
                     </tr>
                 </thead>
