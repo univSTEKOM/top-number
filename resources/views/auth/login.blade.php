@@ -34,6 +34,8 @@
         .login-options a { color: #dbe6ff; text-decoration: underline; text-underline-offset: 3px; }
         .login-button { width: 100%; min-height: 48px; border: 0; border-radius: 12px; background: linear-gradient(110deg, #ff9b22, #ff6b10); color: #fff; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 8px 20px rgba(255, 109, 16, .25); }
         .login-button:hover { filter: brightness(1.08); }
+        .login-button:active { filter: brightness(.82); }
+        .login-button:disabled { filter: brightness(.82); cursor: wait; }
         .login-button:focus-visible, .login-options a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
         .login-errors { margin-top: 7px; color: #fecaca; font-size: 13px; }
         .login-status { margin-bottom: 18px; color: #bbf7d0; font-size: 13px; }
@@ -48,7 +50,7 @@
             <p class="login-subtitle">Masuk ke akun Anda untuk melanjutkan.</p>
 
             <x-auth-session-status class="login-status" :status="session('status')" />
-            <form method="POST" action="{{ route('login') }}">
+            <form id="login-form" method="POST" action="{{ route('login') }}">
                 @csrf
                 <div class="login-field">
                     <label for="email">Email</label>
@@ -85,11 +87,23 @@
     <script>
         const passwordInput = document.getElementById('password');
         const passwordToggle = document.querySelector('.password-toggle');
+        const loginForm = document.getElementById('login-form');
+        const loginButton = loginForm.querySelector('.login-button');
         passwordToggle.addEventListener('click', () => {
             const isVisible = passwordInput.type === 'password';
             passwordInput.type = isVisible ? 'text' : 'password';
             passwordToggle.setAttribute('aria-label', isVisible ? 'Sembunyikan password' : 'Tampilkan password');
             passwordToggle.setAttribute('aria-pressed', String(isVisible));
+        });
+        loginForm.addEventListener('submit', () => {
+            loginButton.disabled = true;
+            loginButton.textContent = 'Memproses...';
+            loginButton.setAttribute('aria-busy', 'true');
+        });
+        window.addEventListener('pageshow', () => {
+            loginButton.disabled = false;
+            loginButton.textContent = 'Masuk';
+            loginButton.removeAttribute('aria-busy');
         });
     </script>
 </body>
