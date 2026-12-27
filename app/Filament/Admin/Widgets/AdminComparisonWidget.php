@@ -46,7 +46,7 @@ class AdminComparisonWidget extends Widget
             'leader_chart_month' => preg_match('/^\d{4}-\d{2}$/', $this->selectedMonth) ? $this->selectedMonth : now()->format('Y-m'),
         ]);
 
-        $recap = app(DashboardRecapService::class)->getDashboardData(auth()->user(), $request);
+        $recap = app(DashboardRecapService::class)->getSuperAdminComparison(auth()->user(), $request);
 
         return [
             'meta' => $recap['meta'],

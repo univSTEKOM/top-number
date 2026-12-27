@@ -6,13 +6,14 @@ use App\Services\DashboardRecapService;
 use App\Services\OwnerAnalyticsService;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
-use Illuminate\Http\Request;
 
 class AdminStatsOverviewWidget extends StatsOverviewWidget
 {
     protected static bool $isDiscovered = false;
 
     protected static bool $isLazy = false;
+
+    protected ?string $pollingInterval = '60s';
 
     protected int|string|array $columnSpan = 'full';
 
@@ -37,7 +38,7 @@ class AdminStatsOverviewWidget extends StatsOverviewWidget
     protected function getStats(): array
     {
         $user = auth()->user();
-        $recap = app(DashboardRecapService::class)->getDashboardData($user, Request::create('/dashboard', 'GET'));
+        $recap = app(DashboardRecapService::class)->getSuperAdminOverview($user);
         $metrics = app(OwnerAnalyticsService::class)->getDashboardMetrics();
 
         $topLeader = $recap['meta']['top_leader'] ?? null;

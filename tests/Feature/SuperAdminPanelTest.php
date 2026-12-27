@@ -28,9 +28,12 @@ use App\Models\NumberRequest;
 use App\Models\Team;
 use App\Models\User;
 use App\Services\ContactCopyService;
+use App\Services\DashboardRecapService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -69,6 +72,57 @@ class SuperAdminPanelTest extends TestCase
             'city' => 'Jakarta',
             'marketing_channel' => User::MARKETING_CHANNEL_TOPLOKER,
         ]));
+    }
+
+    public function test_dashboard_widget_queries_preserve_recap_results_without_loading_unneeded_data(): void
+    {
+        $admin = $this->superadmin();
+        $team = Team::create(['name' => 'Tim Rekap']);
+        $leader = User::factory()->create(['role' => User::ROLE_LEADER, 'team_id' => $team->id, 'marketing_channel' => User::MARKETING_CHANNEL_TOPLOKER]);
+        $assistant = User::factory()->create(['role' => User::ROLE_SUB_LEADER, 'team_id' => $team->id, 'leader_id' => $leader->id, 'marketing_channel' => User::MARKETING_CHANNEL_TOPLOKER]);
+        $contact = $this->contact($team, ['input_by' => $assistant->id]);
+        MarketingActivity::create([
+            'activity_key' => 'copy:recap-widget-test',
+            'source' => 'clipboard_copy',
+            'original_contact_id' => $contact->id,
+            'team_id' => $team->id,
+            'user_id' => $leader->id,
+            'actor_id' => $leader->id,
+            'actor_name' => $leader->name,
+            'marketing_channel' => User::MARKETING_CHANNEL_TOPLOKER,
+            'contact_name' => $contact->contact_name,
+            'phone' => $contact->phone,
+            'normalized_phone' => $contact->normalized_phone,
+            'is_contacted' => true,
+            'occurred_at' => now(),
+        ]);
+        $request = Request::create('/dashboard', 'GET', [
+            'leader_chart_date' => now()->toDateString(),
+            'sub_leader_chart_date' => now()->toDateString(),
+            'leader_chart_month' => now()->format('Y-m'),
+        ]);
+        $service = app(DashboardRecapService::class);
+        $full = $service->getDashboardData($admin, $request);
+        $overview = $service->getSuperAdminOverview($admin);
+        $comparison = $service->getSuperAdminComparison($admin, $request);
+
+        $this->assertNotNull($full['meta']['top_leader']);
+        $this->assertNotNull($full['meta']['top_sub_leader']);
+        $this->assertEquals($full['stats'], $overview['stats']);
+        $this->assertEquals($full['meta']['top_leader'], $overview['meta']['top_leader']);
+        $this->assertEquals($full['meta']['top_sub_leader'], $overview['meta']['top_sub_leader']);
+        foreach ($comparison as $key => $value) {
+            $this->assertEquals($full[$key], $value, "Mismatch in {$key}");
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $monthly = $service->getSuperAdminMonthlyTotals($admin, $request);
+        $queryCount = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $this->assertEquals($full['monthlyTotalsData'], $monthly);
+        $this->assertSame(1, $queryCount);
     }
 
     public function test_superadmin_can_access_admin_panel_and_all_resources_while_other_roles_are_denied(): void

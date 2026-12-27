@@ -28,37 +28,62 @@ class DashboardRecapService
         return $this->getSubLeaderDashboardData($user);
     }
 
-    private function getSuperAdminDashboardData(Request $request): array
+    public function getSuperAdminOverview(User $user): array
     {
-        $stats = $this->buildSuperAdminStats();
-        $meta = $this->buildSuperAdminMeta();
+        abort_unless($user->isSuperAdmin(), 403);
 
+        return [
+            'stats' => $this->buildSuperAdminStats(),
+            'meta' => [
+                'top_leader' => app(ActivitySummaryService::class)->ranking($this->copyActivities()->where('marketing_channel', User::MARKETING_CHANNEL_TOPLOKER))->first(),
+                'top_sub_leader' => $this->getTopSubLeader(),
+            ],
+        ];
+    }
+
+    public function getSuperAdminMonthlyTotals(User $user, Request $request): Collection
+    {
+        abort_unless($user->isSuperAdmin(), 403);
+        [$year, $month] = $this->parseYearAndMonth($this->getSelectedMonth($request));
+
+        return $this->buildMonthlyTotalsData($year, $month);
+    }
+
+    public function getSuperAdminComparison(User $user, Request $request): array
+    {
+        abort_unless($user->isSuperAdmin(), 403);
+
+        return $this->buildSuperAdminComparison($request);
+    }
+
+    private function buildSuperAdminComparison(Request $request): array
+    {
         $selectedMonth = $this->getSelectedMonth($request);
         [$year, $month] = $this->parseYearAndMonth($selectedMonth);
-
         $leaderChartDate = $this->getLeaderChartDate($request);
         $subLeaderChartDate = $this->getSubLeaderChartDate($request);
 
-        $leaderComparisonData = $this->getLeaderComparisonDataForDay($leaderChartDate);
-        $topmatchComparisonData = $this->getTopmatchLeaderComparisonDataForDay($leaderChartDate);
-        $kerjaMalamComparisonData = $this->getKerjaMalamLeaderComparisonDataForDay($leaderChartDate);
-        $subLeaderComparisonData = $this->getSubLeaderComparisonDataForDay($subLeaderChartDate);
-
-        $teamComparisonData = $this->getTeamComparisonData($year, $month);
-        $monthlyTotalsData = $this->buildMonthlyTotalsData($year, $month);
-
-        return array_merge($this->emptyPayload(), [
-            'stats' => $stats,
-            'meta' => $meta,
-            'leaderComparisonData' => $leaderComparisonData,
-            'topmatchComparisonData' => $topmatchComparisonData,
-            'kerjaMalamComparisonData' => $kerjaMalamComparisonData,
-            'subLeaderComparisonData' => $subLeaderComparisonData,
-            'teamComparisonData' => $teamComparisonData,
-            'monthlyTotalsData' => $monthlyTotalsData,
+        return [
+            'meta' => $this->buildSuperAdminMeta(),
+            'leaderComparisonData' => $this->getLeaderComparisonDataForDay($leaderChartDate),
+            'topmatchComparisonData' => $this->getTopmatchLeaderComparisonDataForDay($leaderChartDate),
+            'kerjaMalamComparisonData' => $this->getKerjaMalamLeaderComparisonDataForDay($leaderChartDate),
+            'subLeaderComparisonData' => $this->getSubLeaderComparisonDataForDay($subLeaderChartDate),
+            'teamComparisonData' => $this->getTeamComparisonData($year, $month),
             'selectedMonth' => $selectedMonth,
             'leaderChartDate' => $leaderChartDate,
             'subLeaderChartDate' => $subLeaderChartDate,
+        ];
+    }
+
+    private function getSuperAdminDashboardData(Request $request): array
+    {
+        $comparison = $this->buildSuperAdminComparison($request);
+        [$year, $month] = $this->parseYearAndMonth($comparison['selectedMonth']);
+
+        return array_merge($this->emptyPayload(), $comparison, [
+            'stats' => $this->buildSuperAdminStats(),
+            'monthlyTotalsData' => $this->buildMonthlyTotalsData($year, $month),
         ]);
     }
 
@@ -172,10 +197,15 @@ class DashboardRecapService
             'top_leader' => $top(User::MARKETING_CHANNEL_TOPLOKER),
             'top_topmatch' => $top(User::MARKETING_CHANNEL_TOPMATCH),
             'top_kerja_malam' => $top(User::MARKETING_CHANNEL_KERJA_MALAM),
-            'top_sub_leader' => User::where('role', User::ROLE_SUB_LEADER)
-                ->leftJoinSub($this->contactAuthors()->selectRaw('COALESCE(input_by, sub_leader_id) as author_id, COUNT(*) as total')->groupBy('author_id'), 'input_counts', 'users.id', '=', 'input_counts.author_id')
-                ->select('users.*')->selectRaw('COALESCE(input_counts.total, 0) as contacts_entered_count')->orderByDesc('contacts_entered_count')->first(),
+            'top_sub_leader' => $this->getTopSubLeader(),
         ];
+    }
+
+    private function getTopSubLeader(): ?User
+    {
+        return User::where('role', User::ROLE_SUB_LEADER)
+            ->leftJoinSub($this->contactAuthors()->selectRaw('COALESCE(input_by, sub_leader_id) as author_id, COUNT(*) as total')->groupBy('author_id'), 'input_counts', 'users.id', '=', 'input_counts.author_id')
+            ->select('users.*')->selectRaw('COALESCE(input_counts.total, 0) as contacts_entered_count')->orderByDesc('contacts_entered_count')->first();
     }
 
     private function getLeaderComparisonDataForDay(string $date): Collection

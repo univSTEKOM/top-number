@@ -12,6 +12,8 @@ class AdminMonthlyRecapChartWidget extends ChartWidget
 
     protected static bool $isLazy = false;
 
+    protected ?string $pollingInterval = '60s';
+
     protected ?string $heading = 'Rekap Nomor per Bulan (12 Bulan Terakhir)';
 
     protected ?string $description = 'Dikelompokkan menurut bulan input (termasuk arsip), dibandingkan dengan jumlah sudah dihubungi.';
@@ -34,8 +36,7 @@ class AdminMonthlyRecapChartWidget extends ChartWidget
 
     protected function getData(): array
     {
-        $recap = app(DashboardRecapService::class)->getDashboardData(auth()->user(), Request::create('/dashboard', 'GET'));
-        $months = $recap['monthlyTotalsData'];
+        $months = app(DashboardRecapService::class)->getSuperAdminMonthlyTotals(auth()->user(), Request::create('/dashboard', 'GET'));
 
         return [
             'labels' => $months->pluck('label')->all(),
