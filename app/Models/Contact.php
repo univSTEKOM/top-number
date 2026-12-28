@@ -100,6 +100,14 @@ class Contact extends Model
                 ->whereColumn('claims.team_id', 'contacts.team_id')->whereColumn('claims.normalized_phone', 'contacts.normalized_phone')->whereNull('completed_at'), 'phone_reserved');
     }
 
+    public function scopeReservedForCopy(Builder $query): Builder
+    {
+        return $query->where(fn ($q) => $q->whereNotNull('contacts.pending_copy_batch_id')
+            ->orWhereExists(fn ($q) => $q->selectRaw('1')->from('team_contact_claims as claims')
+                ->whereColumn('claims.team_id', 'contacts.team_id')->whereColumn('claims.normalized_phone', 'contacts.normalized_phone')
+                ->whereNull('claims.completed_at')));
+    }
+
     /**
      * Legacy ISO week metadata retained for compatibility. Duplicate validation
      * uses contact_phone_reservations and does not depend on this value.

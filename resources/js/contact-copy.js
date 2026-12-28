@@ -150,6 +150,7 @@ if (typeof document !== 'undefined' && document.getElementById('contact-copy-con
     const feedback = document.getElementById('copy-feedback');
     const successToast = document.getElementById('copy-success-toast');
     const recovery = document.getElementById('copy-recovery');
+    const panel = document.querySelector('[data-contact-copy-panel]');
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     let busy = false;
     let successToastTimeout;
@@ -227,10 +228,16 @@ if (typeof document !== 'undefined' && document.getElementById('contact-copy-con
     const execute = async (action) => {
         if (busy) return;
         busy = true;
+        if (panel) {
+            panel.setAttribute('aria-busy', 'true');
+            feedback.textContent = 'Sedang memproses copy…';
+            successToast.textContent = '';
+            renderRecovery();
+        }
         try {
             const result = await action();
             if (result?.status === 'completed') {
-                for (const id of result.contact_ids) {
+                for (const id of panel ? [] : result.contact_ids) {
                     const row = document.querySelector(`tr[data-contact-id="${id}"]`);
                     if (!row) continue;
                     const status = row.querySelector('.shared-status');
@@ -248,6 +255,10 @@ if (typeof document !== 'undefined' && document.getElementById('contact-copy-con
         } finally {
             busy = false;
             renderRecovery();
+            if (panel) {
+                panel.removeAttribute('aria-busy');
+                panel.dispatchEvent(new CustomEvent('contact-copy-settled'));
+            }
         }
     };
     function renderRecovery() {
@@ -256,6 +267,7 @@ if (typeof document !== 'undefined' && document.getElementById('contact-copy-con
             const button = document.createElement('button');
             button.type = 'button';
             button.className = 'btn-subtle';
+            button.disabled = busy;
             button.textContent = ({ preparing: 'Coba siapkan copy lagi', copied: 'Coba pencatatan lagi', failed: 'Coba laporan kegagalan lagi' })[record.phase] ?? 'Lanjutkan copy yang belum pasti';
             button.addEventListener('click', async () => {
                 await checkingPreparations;
@@ -270,12 +282,24 @@ if (typeof document !== 'undefined' && document.getElementById('contact-copy-con
         if (Object.keys(records).length) { feedback.textContent = 'Gunakan tombol pemulihan di atas untuk menyelesaikan copy sebelumnya.'; return; }
         execute(() => flow.run({ id: crypto.randomUUID(), ids, phase: 'preparing' }));
     };
-    document.querySelectorAll('.copy-one').forEach(button => button.addEventListener('click', () => start([Number(button.dataset.id)])));
-    document.getElementById('bulk-copy-btn').addEventListener('click', () => start(
-        [...document.querySelectorAll('.copy-selection:checked:not(:disabled)')].map(el => Number(el.value)),
-    ));
-    document.getElementById('select-copy-page').addEventListener('change', event => {
-        document.querySelectorAll('.copy-selection:not(:disabled)').forEach(el => { el.checked = event.target.checked; });
-    });
+    if (panel) {
+        panel.addEventListener('contact-copy-request', event => {
+            if (busy) return;
+            const ids = event.detail.ids.map(Number);
+            if (ids.some(id => !Number.isSafeInteger(id) || id < 1)) return;
+            start(ids);
+        });
+        if (config.pending.some(batch => batch.status === 'review')) {
+            feedback.textContent = 'Reservasi menunggu tinjauan Superadmin. Periksa kembali status batch melalui pemulihan.';
+        }
+    } else {
+        document.querySelectorAll('.copy-one').forEach(button => button.addEventListener('click', () => start([Number(button.dataset.id)])));
+        document.getElementById('bulk-copy-btn').addEventListener('click', () => start(
+            [...document.querySelectorAll('.copy-selection:checked:not(:disabled)')].map(el => Number(el.value)),
+        ));
+        document.getElementById('select-copy-page').addEventListener('change', event => {
+            document.querySelectorAll('.copy-selection:not(:disabled)').forEach(el => { el.checked = event.target.checked; });
+        });
+    }
     renderRecovery();
 }

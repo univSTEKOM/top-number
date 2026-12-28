@@ -7,6 +7,7 @@ use App\Models\MarketingActivity;
 use App\Models\Team;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Expression;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -92,16 +93,12 @@ class DashboardRecapService
         $channel = $user->effectiveMarketingChannel();
         $target = $user->getDailyTarget();
         $teamId = $user->stockTeamId() ?? 0;
-        $stock = Contact::activeTeamStock($user);
-        $copies = $this->copyActivities()->forActor($user->id)
-            ->where('team_id', $teamId)->where('marketing_channel', $channel);
+        $stockStats = $this->getLeaderStockStats($user);
+        $copies = $this->leaderCopies($user);
         $handledToday = (clone $copies)->whereDate('occurred_at', today())->count();
         $mainTargetData = $this->buildMainTargetData($handledToday, $target);
         $dates = $this->buildDateLabels(7);
-        $assistants = User::where('role', User::ROLE_SUB_LEADER)
-            ->where(fn ($q) => $q->whereHas('teams', fn ($q) => $q->where('teams.id', $teamId))
-                ->orWhere(fn ($q) => $q->whereDoesntHave('teams')->where('team_id', $teamId)))
-            ->orderBy('name')->get();
+        $assistants = ContactFilter::assignedAssistants($teamId)->orderBy('name')->get();
         $inputs = $this->getAllContactsQuery()->where('team_id', $teamId)->whereDate('created_at', today())
             ->selectRaw('COALESCE(input_by, sub_leader_id) as author_id, COUNT(*) as total')->groupBy('author_id')->pluck('total', 'author_id');
         $assistantChart = $assistants->map(fn ($a) => ['label' => $a->name, 'count' => (int) ($inputs[$a->id] ?? 0)])->all();
@@ -115,10 +112,8 @@ class DashboardRecapService
 
         return array_merge($this->emptyPayload(), [
             'stats' => [
-                'contacts' => (clone $stock)->count(),
-                'contacts_this_month' => (clone $stock)->count(),
-                'contacted' => (clone $stock)->sharedContacted()->count(),
-                'available' => (clone $stock)->availableForCopy()->count(),
+                ...$stockStats,
+                'contacts_this_month' => $stockStats['contacts'],
                 'sub_leaders' => $assistants->count(),
                 'target' => $target,
                 'progress' => $mainTargetData['progress'],
@@ -131,7 +126,43 @@ class DashboardRecapService
             'mainDailyTargetData' => $this->buildDailyTargetData($target, 7),
             'assistantDailyData' => $this->pluckDailyCounts($this->getAllContactsQuery()->where('team_id', $teamId), 'created_at', $dates),
             'assistantDailyTargetData' => $this->buildDailyTargetData(User::TARGET_SUB_LEADER, 7),
+            'comparisonDailyTargets' => $this->buildDailyTargetData($user->isSpecialChannel() ? $target : User::TARGET_SUB_LEADER, count($assistantChart)),
+            'recentCopies' => (clone $copies)->latest('occurred_at')->orderByDesc('id')->limit(5)->get(),
         ]);
+    }
+
+    public function getLeaderStockStats(User $user): array
+    {
+        abort_unless($user->isLeader() && $user->hasValidMarketingAssignment(), 403);
+        $stock = Contact::activeTeamStock($user);
+
+        return [
+            'contacts' => (clone $stock)->count(),
+            'contacted' => (clone $stock)->sharedContacted()->count(),
+            'available' => (clone $stock)->availableForCopy()->count(),
+            'reserved' => (clone $stock)->reservedForCopy()->count(),
+        ];
+    }
+
+    public function getLeaderDailyPerformance(User $user, ?string $start, ?string $end, ?string $historicalChannel = null): Collection
+    {
+        abort_unless($user->isLeader() && $user->hasValidMarketingAssignment(), 403);
+        $channel = $historicalChannel ?? $user->effectiveMarketingChannel();
+        $target = User::dailyTargetForChannel($channel);
+        $start ??= $end === null ? today()->subDays(6)->toDateString() : null;
+
+        return $this->leaderCopies($user, $channel)->whereNotNull('occurred_at')
+            ->when($start, fn (Builder $query) => $query->where('occurred_at', '>=', Carbon::parse($start)->startOfDay()))
+            ->when($end, fn (Builder $query) => $query->where('occurred_at', '<=', Carbon::parse($end)->endOfDay()))
+            ->selectRaw('DATE(occurred_at) as activity_date, COUNT(*) as total')
+            ->groupBy('activity_date')->orderByDesc('activity_date')->pluck('total', 'activity_date')
+            ->map(fn ($total) => $this->buildMainTargetData((int) $total, $target));
+    }
+
+    private function leaderCopies(User $user, ?string $channel = null): Builder
+    {
+        return $this->copyActivities()->forActor($user->id)->where('team_id', $user->stockTeamId() ?? 0)
+            ->where('marketing_channel', $channel ?? $user->effectiveMarketingChannel());
     }
 
     private function getSubLeaderDashboardData(User $user): array

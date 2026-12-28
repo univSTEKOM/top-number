@@ -8,7 +8,6 @@ use App\Models\NumberRequest;
 use App\Models\Team;
 use App\Models\User;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,26 +19,12 @@ class NumberRequestController extends Controller
     {
         $user = auth()->user();
 
-        $requests = NumberRequest::with([
+        $requests = NumberRequest::forLeader($user)->with([
             'requester:id,name', 'requesterTeam:id,name', 'recipientTeam:id,name',
             'respondedBy:id,name', 'logs.actor:id,name',
-        ])
-            ->where(function (Builder $query) use ($user): void {
-                $query->where('requester_id', $user->id);
-                if ($user->team_id) {
-                    $query->orWhere('requester_team_id', $user->team_id)
-                        ->orWhere('recipient_team_id', $user->team_id);
-                }
-            })
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->paginate(20)
-            ->withQueryString();
+        ])->latest()->orderByDesc('id')->paginate(20)->withQueryString();
 
-        $teams = Team::where('id', '!=', $user->team_id ?? 0)
-            ->whereHas('leaders', fn ($q) => $q->where(fn ($q) => $q->whereIn('marketing_channel', User::allMarketingChannels())->orWhereNull('marketing_channel')))
-            ->orderBy('name')
-            ->get();
+        $teams = Team::numberRequestSources($user)->orderBy('name')->get();
 
         return view('leader.requests.index', [
             'requests' => $requests,

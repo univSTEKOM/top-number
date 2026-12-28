@@ -48,7 +48,7 @@
                     </div>
                 </div>
             @elseif ($user->isLeader())
-                <p class="section-subtitle">Setiap nomor yang berhasil disalin dihitung untuk target harian. Lihat <a href="{{ route('leader.activities.index', ['source' => 'legacy_status']) }}">riwayat status kontak sebelumnya</a>.</p>
+                <p class="section-subtitle">Setiap nomor yang berhasil disalin dihitung untuk target harian. Lihat <a href="{{ route('filament.leader.pages.aktivitas', ['source' => 'legacy_status']) }}">riwayat status kontak sebelumnya</a>.</p>
                 <div class="stats-grid stagger {{ $user->isSpecialChannel() ? 'lg:grid-cols-3' : 'lg:grid-cols-4' }}">
                     <div class="stat-card fade-in-up">
                         <p class="text-sm font-medium text-slate-500">Stok Tim Bulan Aktif</p>
@@ -76,9 +76,9 @@
                         Pantau progres tim kamu dari metrik utama. Status stok berlaku bersama untuk semua channel. Target harian dihitung dari jumlah nomor yang berhasil disalin.
                     </p>
                     <div class="mt-5 flex flex-wrap gap-3">
-                        <a href="{{ route('leader.contacts.index') }}" class="btn-main">Lihat Rekap Nomor</a>
+                        <a href="{{ route('filament.leader.pages.stok') }}" class="btn-main">Lihat Rekap Nomor</a>
                         @if ($user->stockTeamId())
-                            <a href="{{ route('leader.requests.index') }}" class="btn-subtle">Permintaan Nomor</a>
+                            <a href="{{ route('filament.leader.pages.permintaan') }}" class="btn-subtle">Permintaan Nomor</a>
                         @endif
                     </div>
                 </div>

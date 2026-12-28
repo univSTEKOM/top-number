@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -21,6 +22,12 @@ class Team extends Model
     public function leaders(): HasMany
     {
         return $this->members()->where('role', User::ROLE_LEADER);
+    }
+
+    public function scopeNumberRequestSources(Builder $query, User $user): Builder
+    {
+        return $query->where('id', '!=', $user->team_id ?? 0)
+            ->whereHas('leaders', fn ($q) => $q->where(fn ($q) => $q->whereIn('marketing_channel', User::allMarketingChannels())->orWhereNull('marketing_channel')));
     }
 
     public function subLeaders(): BelongsToMany

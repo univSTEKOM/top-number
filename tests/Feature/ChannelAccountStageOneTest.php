@@ -83,7 +83,7 @@ class ChannelAccountStageOneTest extends TestCase
         $this->assertSame('kerja_malam', $contact->fresh()->marketing_channel);
         $this->assertSame($team->id, $contact->fresh()->team_id);
         $leader->refresh();
-        $this->actingAs($leader)->get(route('dashboard'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['target'] === 200 && $data['contacted'] === 0);
+        $this->actingAs($leader)->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['target'] === 200 && $data['contacted'] === 0);
         $phone = fake()->unique()->numerify('628##########');
         $next = Contact::create(['phone' => $phone, 'normalized_phone' => $phone, 'team_id' => $newTeam->id, 'period_key' => Contact::activePeriodKey()]);
         $batch = $copy->prepare($leader, (string) Str::uuid(), [$next->id]);

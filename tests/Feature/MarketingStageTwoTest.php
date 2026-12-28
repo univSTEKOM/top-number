@@ -77,7 +77,7 @@ class MarketingStageTwoTest extends TestCase
         foreach ([null, ...User::allMarketingChannels()] as $channel) {
             $leader = $this->leader($channel, $team);
             $this->actingAs($leader)->get(route('leader.contacts.index'))->assertOk()->assertSee($own->contact_name)->assertDontSee($outside->contact_name);
-            $this->get(route('dashboard'))->assertOk();
+            $this->get(route('leader.dashboard.legacy'))->assertOk();
             $this->get(route('leader.activities.index'))->assertOk();
             $this->get(route('leader.requests.index'))->assertOk();
             $this->postJson(route('leader.contacts.copy.prepare'), ['request_id' => (string) Str::uuid(), 'contact_ids' => [$outside->id]])->assertNotFound();
@@ -138,7 +138,7 @@ class MarketingStageTwoTest extends TestCase
             $this->assertStringContainsString('actor:'.$id, $csv);
         }
         $this->assertDatabaseHas('marketing_activities', ['actor_id' => $actor->id, 'team_id' => $oldTeam, 'marketing_channel' => 'toploker']);
-        $this->actingAs($actor)->get(route('dashboard'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 0);
+        $this->actingAs($actor)->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 0);
     }
 
     public function test_dashboard_stock_cohort_is_separate_from_copy_activity_and_selected_month_is_respected(): void
@@ -155,10 +155,10 @@ class MarketingStageTwoTest extends TestCase
             ->assertViewHas('monthlyTotalsData', fn ($rows) => $rows->last()['input_total'] === 2
                 && $rows->last()['contacted_total'] === 1 && $rows->sum('contacted_total') === 1)
             ->assertViewHas('teamComparisonData', function ($rows) use ($leader) {
-            $row = $rows->firstWhere('team_id', $leader->team_id);
+                $row = $rows->firstWhere('team_id', $leader->team_id);
 
-            return $row['total'] === 2 && $row['contacted'] === 1 && $row['uncontacted'] === 1 && $row['copies'] === 0;
-        });
+                return $row['total'] === 2 && $row['contacted'] === 1 && $row['uncontacted'] === 1 && $row['copies'] === 0;
+            });
     }
 
     public function test_copy_timestamp_midnight_and_delayed_retries_keep_snapshot_date_in_all_channels(): void
@@ -179,7 +179,7 @@ class MarketingStageTwoTest extends TestCase
             $activity = MarketingActivity::where('batch_id', $batch)->firstOrFail();
             $this->assertSame('2026-12-17', $activity->occurred_at->toDateString());
             $before = $activity->getAttributes();
-            $this->get(route('dashboard'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 1 && $data['target'] === $leader->getDailyTarget());
+            $this->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 1 && $data['target'] === $leader->getDailyTarget());
             $this->postJson(route('leader.contacts.copy.complete', $batch), ['copied_at' => Carbon::parse($time)->addMilliseconds(100)->toISOString()] + $payload)->assertConflict();
             $this->travelTo(Carbon::parse('2026-12-18 12:00:00', config('app.timezone')));
             for ($i = 0; $i < 3; $i++) {
@@ -188,7 +188,7 @@ class MarketingStageTwoTest extends TestCase
             $this->assertEquals($before, $activity->fresh()->getAttributes());
             $this->get(route('leader.activities.index', ['start_date' => '2026-12-17', 'end_date' => '2026-12-17', 'source' => 'clipboard_copy']))->assertOk()
                 ->assertViewHas('activities', fn ($rows) => $rows->total() === 1);
-            $this->get(route('dashboard'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 0);
+            $this->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 0);
             $event = CopyBatchEvent::where('batch_id', $batch)->where('event', 'copy_confirmed')->firstOrFail();
             $this->assertTrue($event->metadata['date_boundary_uncertain']);
             $this->assertSame($time, $event->metadata['reported_time']);
@@ -231,7 +231,7 @@ class MarketingStageTwoTest extends TestCase
         $copy->complete($actor, $batch->id, now()->toIso8601String(), $attempt);
         $this->assertDatabaseHas('marketing_activities', ['actor_id' => $actor->id, 'marketing_channel' => 'toploker', 'team_id' => $actor->team_id]);
         $this->assertNull($actor->fresh()->marketing_channel);
-        $this->actingAs($actor)->get(route('dashboard'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 1 && $data['target'] === 300);
+        $this->actingAs($actor)->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 1 && $data['target'] === 300);
     }
 
     public function test_request_picker_and_backend_exclude_teams_with_only_invalid_channel_accounts(): void
@@ -247,7 +247,7 @@ class MarketingStageTwoTest extends TestCase
     {
         $actor = $this->leader();
         $activity = $this->activity($actor, 'toploker', $actor->team_id, ['actor_id' => null]);
-        $this->actingAs($actor)->get(route('dashboard'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 1);
+        $this->actingAs($actor)->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 1);
         $admin = User::factory()->create(['role' => 'superadmin']);
         $this->actingAs($admin)->get(route('superadmin.contacts.index'))->assertOk()->assertViewHas('summaryLeaders', fn ($rows) => $rows->firstWhere('id', $actor->id)->contacted_contacts_count === 1);
         $this->assertNull($activity->fresh()->actor_id);

@@ -2,13 +2,76 @@
 
 namespace App\Services;
 
+use App\Models\Contact;
+use App\Models\ContactHistory;
+use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 final class ContactFilter
 {
     private function __construct() {}
+
+    public static function leaderStock(Request $request): array
+    {
+        $user = $request->user();
+        $filters = self::resolveDateFilter($request);
+        $uiFilters = self::resolveUiFilters($request);
+        $selected = $request->integer('sub_leader_id') ?: null;
+        if ($selected && ! self::stockAssistants($user)->whereKey($selected)->exists()) {
+            $selected = null;
+        }
+
+        return [self::leaderStockQuery($user, $filters, $uiFilters, $selected), $filters, $uiFilters, $selected];
+    }
+
+    public static function leaderStockQuery(User $user, array $filters, array $uiFilters, ?int $selected): Builder
+    {
+        $query = Contact::activeTeamStock($user)->withSharedStatus();
+        self::applyDateFilter($query, $filters);
+        self::applyListFilters($query, $uiFilters, false);
+        if ($selected) {
+            $query->where('sub_leader_id', $selected);
+        }
+
+        return $query;
+    }
+
+    public static function assignedAssistants(int $teamId): Builder
+    {
+        return User::where('role', User::ROLE_SUB_LEADER)
+            ->where(fn ($q) => $q->whereHas('teams', fn ($q) => $q->where('teams.id', $teamId))
+                ->orWhere(fn ($q) => $q->whereDoesntHave('teams')->where('team_id', $teamId)));
+    }
+
+    public static function stockAssistants(User $user): Builder
+    {
+        $teamId = $user->stockTeamId();
+
+        return User::where('role', User::ROLE_SUB_LEADER)->where(function (Builder $q) use ($user, $teamId): void {
+            if ($teamId === null) {
+                $q->whereRaw('1 = 0');
+
+                return;
+            }
+            $q->whereHas('teams', fn ($q) => $q->where('teams.id', $teamId))
+                ->orWhere(fn ($q) => $q->whereDoesntHave('teams')->where('team_id', $teamId))
+                ->orWhereHas('contactsEntered', fn ($q) => $q->activeTeamStock($user));
+        });
+    }
+
+    public static function stockAssistantOptions(User $user, array $filters, array $uiFilters): Collection
+    {
+        return self::stockAssistants($user)->withCount([
+            'contactsEntered as contacts_entered_count' => function (Builder $q) use ($user, $filters, $uiFilters): void {
+                $q->activeTeamStock($user);
+                self::applyDateFilter($q, $filters);
+                self::applyListFilters($q, $uiFilters, false);
+            },
+        ])->orderBy('name')->get();
+    }
 
     /**
      * @return array{period: string, start_date: string|null, end_date: string|null}
@@ -115,5 +178,57 @@ final class ContactFilter
         if (($uiFilters['status'] ?? 'all') === 'uncontacted') {
             $query->sharedUncontacted();
         }
+    }
+
+    public static function leaderArchive(Request $request): array
+    {
+        $validated = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'archive_period' => ['nullable', 'string', 'max:7', 'regex:/^\d{4}-\d{2}$/'],
+            'sub_leader_id' => ['nullable', 'integer'],
+            'per_page' => ['nullable', 'in:10,20,50,100'],
+        ]);
+
+        $filters = [
+            'q' => isset($validated['q']) ? trim((string) $validated['q']) : null,
+            'archive_period' => $validated['archive_period'] ?? null,
+            'sub_leader_id' => isset($validated['sub_leader_id']) ? (int) $validated['sub_leader_id'] : null,
+            'per_page' => (int) ($validated['per_page'] ?? 20),
+        ];
+
+        return [self::leaderArchiveQuery($request->user(), $filters), $filters];
+    }
+
+    public static function leaderArchiveQuery(User $user, array $filters): Builder
+    {
+        ['q' => $q, 'archive_period' => $archivePeriod, 'sub_leader_id' => $subLeaderId] = $filters;
+        $query = ContactHistory::query()->withSharedStatus()
+            ->with(['subLeader:id,name', 'inputBy:id,name', 'activities' => fn ($query) => $query->where('team_id', $user->stockTeamId() ?? 0)])
+            ->orderByDesc('archive_period')
+            ->orderByDesc('id');
+
+        $query->where('team_id', $user->stockTeamId() ?? 0);
+
+        // Search by name or phone
+        if ($q !== null && $q !== '') {
+            $query->where(function (Builder $builder) use ($q): void {
+                $builder
+                    ->where('contact_name', 'like', "%{$q}%")
+                    ->orWhere('phone', 'like', "%{$q}%")
+                    ->orWhere('normalized_phone', 'like', "%{$q}%");
+            });
+        }
+
+        // Filter by archive period
+        if ($archivePeriod !== null && $archivePeriod !== '') {
+            $query->where('archive_period', $archivePeriod);
+        }
+
+        // Filter by sub-leader
+        if ($subLeaderId !== null && $subLeaderId > 0) {
+            $query->where('sub_leader_id', $subLeaderId);
+        }
+
+        return $query;
     }
 }

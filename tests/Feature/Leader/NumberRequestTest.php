@@ -105,7 +105,7 @@ class NumberRequestTest extends TestCase
         ];
         $numberRequest = $this->numberRequest($requester, $source);
 
-        $this->actingAs($source)->get(route('dashboard'))->assertOk()
+        $this->actingAs($source)->get(route('leader.dashboard.legacy'))->assertOk()
             ->assertViewHas('stats', fn ($stats) => $stats['contacts'] - $stats['contacted'] === 2);
         $this->get(route('leader.contacts.index', ['status' => 'uncontacted']))->assertOk()
             ->assertViewHas('contacts', fn ($contacts) => $contacts->total() === 2);
@@ -121,9 +121,9 @@ class NumberRequestTest extends TestCase
         }
         $this->assertDatabaseHas('number_requests', ['id' => $numberRequest->id, 'status' => 'approved', 'response_message' => 'Approved']);
         $this->assertDatabaseHas('number_request_logs', ['number_request_id' => $numberRequest->id, 'status' => 'approved']);
-        $this->get(route('dashboard'))->assertOk()
+        $this->get(route('leader.dashboard.legacy'))->assertOk()
             ->assertViewHas('stats', fn ($stats) => $stats['contacts'] - $stats['contacted'] === 1);
-        $this->actingAs($requester)->get(route('dashboard'))->assertOk()
+        $this->actingAs($requester)->get(route('leader.dashboard.legacy'))->assertOk()
             ->assertViewHas('stats', fn ($stats) => $stats['contacts'] - $stats['contacted'] === 2);
         $this->actingAs($source)->patchJson(route('leader.requests.approve', $numberRequest))->assertForbidden();
     }
@@ -179,7 +179,7 @@ class NumberRequestTest extends TestCase
         $numberRequest = $this->numberRequest($requester, $source, 2);
 
         $this->actingAs($source)->patchJson(route('leader.requests.approve', $numberRequest))->assertOk();
-        $this->get(route('dashboard'))->assertOk()
+        $this->get(route('leader.dashboard.legacy'))->assertOk()
             ->assertViewHas('stats', fn ($stats) => $stats['contacts'] === 0);
         $this->actingAs($requester)->get(route('leader.contacts.index'))->assertOk()
             ->assertViewHas('contacts', fn ($contacts) => $contacts->total() === 2);
