@@ -26,3 +26,16 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Local dashboard design references and visual QA artifacts
+/docs/design/qa/
+/docs/design/DASHBOARD_ASSET_REQUIREMENTS.md
+/docs/design/DASHBOARD_FIDELITY_REPORT.md
+/docs/design/DASHBOARD_REFINEMENT_REPORT.md
+/docs/design/DASHBOARD_VISUAL_QA_REPORT.md
+/docs/DASHBOARD_DESIGN_SYSTEM.md
+/docs/DASHBOARD_REDESIGN_IMPLEMENTATION_PLAN.md
+/docs/DASHBOARD_REDESIGN_REPORT.md
+/docs/DASHBOARD_UI_UX_AUDIT.md
+/docs/TOP_NUMBER_DASHBOARD_REDESIGN_REPORT.md
+/public/images/ref-owner.png

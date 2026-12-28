@@ -12,7 +12,7 @@ class OwnerAttentionWidget extends Widget
 
     protected static bool $isLazy = false;
 
-    protected int|string|array $columnSpan = 'full';
+    protected int|string|array $columnSpan = ['default' => 'full', '2xl' => 3];
 
     protected string $view = 'filament.owner.widgets.attention-summary';
 

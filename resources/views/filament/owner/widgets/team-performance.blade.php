@@ -3,7 +3,8 @@
         heading="Stok & Performa Setiap Team"
         description="Total kontak (aktif & arsip), ketersediaan stok periode berjalan, dan jumlah sudah dihubungi lintas team."
     >
-        <div class="owner-table-wrap">
+        <p class="owner-table-hint">Jika ada kolom tersembunyi, geser tabel.</p>
+        <div class="owner-table-wrap" tabindex="0" role="region" aria-label="Tabel stok dan performa team; dapat digeser secara horizontal">
             <table class="owner-table">
                 <thead>
                     <tr>
@@ -22,7 +23,7 @@
                 <tbody>
                     @forelse ($teams as $team)
                         <tr>
-                            <td class="owner-strong">{{ $team['team_name'] }}</td>
+                            <td><span class="owner-team-badge">{{ $team['team_name'] }}</span></td>
                             <td class="owner-num owner-muted">{{ $team['leaders_count'] }} / {{ $team['assistants_count'] }}</td>
                             <td class="owner-num">
                                 <span class="owner-strong">{{ number_format($team['total_contacts']) }}</span>
