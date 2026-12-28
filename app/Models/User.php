@@ -276,6 +276,7 @@ class User extends Authenticatable implements FilamentUser
             'owner' => $this->isOwner(),
             'admin' => $this->isSuperAdmin(),
             'leader' => $this->isLeader() && $this->hasValidMarketingAssignment(),
+            'asisten-marketing' => $this->isSubLeader() && $this->hasValidMarketingAssignment(),
             default => false,
         };
     }

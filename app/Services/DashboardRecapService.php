@@ -167,8 +167,10 @@ class DashboardRecapService
 
     private function getSubLeaderDashboardData(User $user): array
     {
-        $contactsTotal = $this->getAllContactsQuery()->whereRaw('COALESCE(input_by, sub_leader_id) = ?', [$user->id])->count();
-        $contactsThisMonth = $this->getAllContactsQuery()->whereRaw('COALESCE(input_by, sub_leader_id) = ?', [$user->id])
+        $inputs = $this->getAllContactsQuery()->whereRaw('COALESCE(input_by, sub_leader_id) = ?', [$user->id])
+            ->whereIn('team_id', $user->inputTeamIds());
+        $contactsTotal = (clone $inputs)->count();
+        $contactsThisMonth = (clone $inputs)
             ->where('period_key', Contact::activePeriodKey())
             ->count();
 
@@ -178,13 +180,13 @@ class DashboardRecapService
             'contacts_this_month' => $contactsThisMonth,
             'target' => User::TARGET_SUB_LEADER,
             'progress' => User::TARGET_SUB_LEADER > 0
-                ? min(100, (int) round(($this->getAllContactsQuery()->whereRaw('COALESCE(input_by, sub_leader_id) = ?', [$user->id])->whereDate('created_at', today())->count() / User::TARGET_SUB_LEADER) * 100))
+                ? min(100, (int) round(((clone $inputs)->whereDate('created_at', today())->count() / User::TARGET_SUB_LEADER) * 100))
                 : 0,
         ];
 
         $dateLabels = $this->buildDateLabels(7);
         $subLeaderDailyData = $this->pluckDailyCounts(
-            $this->getAllContactsQuery()->whereRaw('COALESCE(input_by, sub_leader_id) = ?', [$user->id]),
+            $inputs,
             'created_at',
             $dateLabels
         );

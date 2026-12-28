@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Assistant\Pages\AssistantProfile;
 use App\Filament\Leader\Pages\LeaderProfile;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\ContactCopyBatch;
@@ -39,9 +40,11 @@ class ProfileController extends Controller
 
         $request->user()->save();
 
-        $url = $request->query('panel') === 'leader' && LeaderProfile::canAccess()
-            ? LeaderProfile::getUrl(panel: 'leader')
-            : route('profile.edit');
+        $url = match (true) {
+            $request->routeIs('subleader.profile.update') => AssistantProfile::getUrl(panel: 'asisten-marketing'),
+            $request->query('panel') === 'leader' && LeaderProfile::canAccess() => LeaderProfile::getUrl(panel: 'leader'),
+            default => route('profile.edit'),
+        };
 
         return Redirect::to($url)->with('status', 'profile-updated');
     }

@@ -4,13 +4,14 @@ namespace App\Http\Controllers\SubLeader;
 
 use App\Http\Controllers\Controller;
 use App\Models\ContactHistory;
+use App\Services\AssistantContactQueries;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
 class ContactHistoryController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request, AssistantContactQueries $contacts): View
     {
         $subLeader = auth()->user();
 
@@ -24,9 +25,8 @@ class ContactHistoryController extends Controller
         $archivePeriod = $validated['archive_period'] ?? null;
         $perPage = (int) ($validated['per_page'] ?? 20);
 
-        // Sub-leader sees only contacts they personally inputted
-        $query = ContactHistory::with('activities')->withSharedStatus()
-            ->whereRaw('COALESCE(input_by, sub_leader_id) = ?', [$subLeader->id])
+        $query = $contacts->archive($subLeader)->withSharedStatus(includeOriginalContactEvidence: true)
+            ->with(['activities' => fn ($query) => $query->whereIn('team_id', $subLeader->inputTeamIds())])
             ->orderByDesc('archive_period')
             ->orderByDesc('id');
 
@@ -45,11 +45,14 @@ class ContactHistoryController extends Controller
             $query->where('archive_period', $archivePeriod);
         }
 
-        $histories = $query->paginate($perPage)->withQueryString();
+        $histories = $query->paginate($perPage)->withQueryString()->through(function (ContactHistory $history): ContactHistory {
+            $history->setRelation('activities', $history->activities->where('team_id', $history->team_id));
+
+            return $history;
+        });
 
         // Distinct archive periods for this sub-leader
-        $archivePeriods = ContactHistory::query()
-            ->whereRaw('COALESCE(input_by, sub_leader_id) = ?', [$subLeader->id])
+        $archivePeriods = $contacts->archive($subLeader)
             ->select('archive_period')
             ->distinct()
             ->orderByDesc('archive_period')
