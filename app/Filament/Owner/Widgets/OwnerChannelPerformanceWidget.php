@@ -11,7 +11,7 @@ class OwnerChannelPerformanceWidget extends Widget
 
     protected static bool $isLazy = false;
 
-    protected int|string|array $columnSpan = 'full';
+    protected int|string|array $columnSpan = ['default' => 'full', 'xl' => 5];
 
     protected string $view = 'filament.owner.widgets.channel-performance';
 

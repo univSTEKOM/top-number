@@ -4,7 +4,8 @@
             heading="Permintaan Stok Pending"
             description="Permintaan transfer nomor antar team yang masih menunggu persetujuan."
         >
-            <div class="owner-table-wrap">
+            <p class="owner-table-hint">Jika ada kolom tersembunyi, geser tabel.</p>
+            <div class="owner-table-wrap" tabindex="0" role="region" aria-label="Tabel permintaan stok; dapat digeser secara horizontal">
                 <table class="owner-table">
                     <thead>
                         <tr>
@@ -24,7 +25,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="4" class="owner-empty">Tidak ada permintaan stok pending.</td>
+                                <td colspan="4" class="owner-empty"><span class="owner-empty-content"><x-filament::icon icon="heroicon-o-check-circle" aria-hidden="true" /> Tidak ada permintaan stok pending.</span></td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -36,7 +37,8 @@
             heading="Reservasi Pending / Perlu Pemeriksaan"
             description="Batch reservasi copy yang masih tertahan, tidak pasti, atau membutuhkan tinjauan."
         >
-            <div class="owner-table-wrap">
+            <p class="owner-table-hint">Jika ada kolom tersembunyi, geser tabel.</p>
+            <div class="owner-table-wrap" tabindex="0" role="region" aria-label="Tabel reservasi; dapat digeser secara horizontal">
                 <table class="owner-table">
                     <thead>
                         <tr>
@@ -66,7 +68,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="4" class="owner-empty">Tidak ada reservasi pending atau perlu pemeriksaan.</td>
+                                <td colspan="4" class="owner-empty"><span class="owner-empty-content"><x-filament::icon icon="heroicon-o-clipboard-document-check" aria-hidden="true" /> Tidak ada reservasi pending atau perlu pemeriksaan.</span></td>
                             </tr>
                         @endforelse
                     </tbody>

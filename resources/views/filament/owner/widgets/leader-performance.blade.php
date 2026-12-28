@@ -3,7 +3,8 @@
         heading="Performa Marketing Utama Hari Ini"
         description="Berdasarkan bukti nomor yang sudah dihubungi dan snapshot penugasan saat aktivitas terjadi."
     >
-        <div class="owner-table-wrap">
+        <p class="owner-table-hint">Jika ada kolom tersembunyi, geser tabel.</p>
+        <div class="owner-table-wrap" tabindex="0" role="region" aria-label="Tabel performa marketing; dapat digeser secara horizontal">
             <table class="owner-table">
                 <thead>
                     <tr>
@@ -24,9 +25,7 @@
                         @endphp
                         <tr>
                             <td>
-                                <x-filament::badge :color="$row['rank'] === 1 ? 'warning' : ($row['rank'] <= 3 ? 'info' : 'gray')">
-                                    #{{ $row['rank'] }}
-                                </x-filament::badge>
+                                <span @class(['owner-rank', 'owner-rank-gold' => $row['rank'] === 1, 'owner-rank-silver' => $row['rank'] === 2, 'owner-rank-bronze' => $row['rank'] === 3])>#{{ $row['rank'] }}</span>
                             </td>
                             <td class="owner-strong">{{ $row['actor_name'] }}</td>
                             <td>{{ $row['team_name'] }}</td>

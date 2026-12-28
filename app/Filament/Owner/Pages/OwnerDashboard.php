@@ -8,6 +8,7 @@ use App\Filament\Owner\Widgets\OwnerDailyActivityChartWidget;
 use App\Filament\Owner\Widgets\OwnerGlobalStatsWidget;
 use App\Filament\Owner\Widgets\OwnerLeaderPerformanceWidget;
 use App\Filament\Owner\Widgets\OwnerTeamPerformanceWidget;
+use App\Filament\Owner\Widgets\OwnerWelcomeWidget;
 use Filament\Pages\Dashboard;
 
 class OwnerDashboard extends Dashboard
@@ -23,20 +24,26 @@ class OwnerDashboard extends Dashboard
         return $user !== null && $user->isOwner() && $user->isActive();
     }
 
+    public function getExtraBodyAttributes(): array
+    {
+        return ['class' => 'owner-dashboard'];
+    }
+
     public function getColumns(): int|array
     {
         return [
             'default' => 1,
-            'xl' => 2,
+            'xl' => 12,
         ];
     }
 
     public function getWidgets(): array
     {
         return [
+            OwnerWelcomeWidget::class,
             OwnerGlobalStatsWidget::class,
-            OwnerChannelPerformanceWidget::class,
             OwnerDailyActivityChartWidget::class,
+            OwnerChannelPerformanceWidget::class,
             OwnerTeamPerformanceWidget::class,
             OwnerLeaderPerformanceWidget::class,
             OwnerAttentionWidget::class,

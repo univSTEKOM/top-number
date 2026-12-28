@@ -11,7 +11,7 @@ class OwnerLeaderPerformanceWidget extends Widget
 
     protected static bool $isLazy = false;
 
-    protected int|string|array $columnSpan = 'full';
+    protected int|string|array $columnSpan = ['default' => 'full', '2xl' => 4];
 
     protected string $view = 'filament.owner.widgets.leader-performance';
 
