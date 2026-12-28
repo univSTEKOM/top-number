@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Assistant\Pages\AssistantDashboard;
 use App\Filament\Leader\Pages\LeaderDashboard;
 use App\Services\DashboardRecapService;
 use Illuminate\Contracts\View\View;
@@ -22,6 +23,10 @@ class DashboardController extends Controller
 
         if ($user->isLeader()) {
             return redirect(LeaderDashboard::getUrl(panel: 'leader'));
+        }
+
+        if ($user->isSubLeader()) {
+            return redirect(AssistantDashboard::getUrl(panel: 'asisten-marketing'));
         }
 
         return $this->legacy($request);

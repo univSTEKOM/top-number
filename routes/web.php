@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Auth\PasswordController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Leader\ContactController as LeaderContactController;
 use App\Http\Controllers\Leader\ContactCopyController;
@@ -84,10 +85,14 @@ Route::middleware(['auth', 'role:sub_leader', EnsureMarketingAssignment::class])
     ->prefix('sub-leader')
     ->name('subleader.')
     ->group(function (): void {
+        Route::get('/dashboard-blade', [DashboardController::class, 'legacy'])->name('dashboard.legacy');
         Route::get('/contacts', [SubLeaderContactController::class, 'index'])->name('contacts.index');
         Route::post('/contacts', [SubLeaderContactController::class, 'store'])->name('contacts.store');
         Route::post('/contacts/import', [SubLeaderContactController::class, 'import'])->name('contacts.import');
         Route::get('/history', [SubLeaderContactHistoryController::class, 'index'])->name('history.index');
+        Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+        Route::put('/password', [PasswordController::class, 'update'])->middleware('auth.session')->name('password.update');
+        Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
     });
 
 require __DIR__.'/auth.php';

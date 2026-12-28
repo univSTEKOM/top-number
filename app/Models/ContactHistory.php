@@ -89,11 +89,14 @@ class ContactHistory extends Model
         return (bool) $this->legacy_review || ($this->status === Contact::STATUS_CONTACTED) !== (bool) $this->is_contacted;
     }
 
-    public function scopeWithSharedStatus(Builder $query): Builder
+    public function scopeWithSharedStatus(Builder $query, bool $includeOriginalContactEvidence = false): Builder
     {
         return $query->select('contact_histories.*')
             ->selectSub(fn ($q) => $q->from('marketing_activities as a')->selectRaw('COUNT(*)')
-                ->whereColumn('a.team_id', 'contact_histories.team_id')->whereColumn('a.normalized_phone', 'contact_histories.normalized_phone')->where('a.is_contacted', true), 'phone_contacted')
+                ->whereColumn('a.team_id', 'contact_histories.team_id')
+                ->where(fn ($match) => $match->whereColumn('a.normalized_phone', 'contact_histories.normalized_phone')
+                    ->when($includeOriginalContactEvidence, fn ($evidence) => $evidence->orWhereColumn('a.original_contact_id', 'contact_histories.contact_id')))
+                ->where('a.is_contacted', true), 'phone_contacted')
             ->selectSub(fn ($q) => $q->from('marketing_activities as a')->selectRaw('COUNT(*)')
                 ->whereColumn('a.team_id', 'contact_histories.team_id')->whereColumn('a.normalized_phone', 'contact_histories.normalized_phone')->where('a.review_required', true), 'legacy_review');
     }

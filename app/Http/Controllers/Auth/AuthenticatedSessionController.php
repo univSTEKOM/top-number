@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Filament\Assistant\Pages\AssistantDashboard;
 use App\Filament\Leader\Pages\LeaderDashboard;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
@@ -46,6 +47,10 @@ class AuthenticatedSessionController extends Controller
 
         if ($user?->isLeader()) {
             return redirect()->intended(LeaderDashboard::getUrl(panel: 'leader'));
+        }
+
+        if ($user?->isSubLeader() && $user->hasValidMarketingAssignment()) {
+            return redirect()->intended(AssistantDashboard::getUrl(panel: 'asisten-marketing'));
         }
 
         return redirect()->intended(route('dashboard', absolute: false));
