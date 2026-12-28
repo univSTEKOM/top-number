@@ -85,6 +85,6 @@ class ChannelTeamInputTest extends TestCase
         }
         $this->actingAs($leader)->get(route('leader.contacts.index'))->assertOk()
             ->assertViewHas('subLeaders', fn ($rows) => $rows->firstWhere('id', $assistant->id)->contacts_entered_count === 1);
-        $this->get(route('dashboard'))->assertOk()->assertViewHas('stats', fn ($s) => $s['contacts'] === 1 && $s['sub_leaders'] === 1);
+        $this->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('stats', fn ($s) => $s['contacts'] === 1 && $s['sub_leaders'] === 1);
     }
 }

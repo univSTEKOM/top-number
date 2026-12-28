@@ -61,14 +61,9 @@
             <table class="table-clean"><thead><tr><th>Bulan</th><th>Nomor berhasil disalin</th><th>Tercatat sudah dihubungi (data lama)</th></tr></thead><tbody>
                 @forelse ($monthlyContactedData as $month)<tr><td>{{ $month['label'] }}</td><td>{{ $month['count'] }}</td><td>{{ $month['legacy'] }}</td></tr>@empty<tr><td colspan="3">Belum ada aktivitas tercatat.</td></tr>@endforelse
             </tbody></table>
-            <a class="btn-subtle" href="{{ route('leader.activities.index') }}">Riwayat aktivitas dan export</a>
+            <a class="btn-subtle" href="{{ route('filament.leader.pages.aktivitas') }}">Riwayat aktivitas dan export</a>
         </div>
     </div></div>
-    <script type="application/json" id="contact-copy-config">{!! json_encode([
-        'prepareUrl' => route('leader.contacts.copy.prepare'),
-        'baseUrl' => url('/leader/contacts/copy'),
-        'storageKey' => 'rekap-copy-' . auth()->id(),
-        'pending' => $pendingBatches->map(fn ($batch) => ['id' => $batch->id, 'status' => $batch->status, 'ids' => $batch->items->pluck('original_contact_id')->map(fn ($id) => (int) $id)->all()])->all(),
-    ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
+    @include('leader.contacts.copy-config')
     @vite('resources/js/contact-copy.js')
 </x-app-layout>

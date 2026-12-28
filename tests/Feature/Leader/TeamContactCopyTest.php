@@ -99,12 +99,12 @@ class TeamContactCopyTest extends TestCase
                 'original_contact_id' => $contact->id, 'team_id' => $team->id,
                 'user_id' => $actor->id, 'marketing_channel' => $channel, 'source' => 'clipboard_copy',
             ]);
-            $this->actingAs($actor)->get(route('dashboard'))->assertOk()
+            $this->actingAs($actor)->get(route('leader.dashboard.legacy'))->assertOk()
                 ->assertViewHas('mainTargetData', fn ($target) => $target['contacted'] === 1 && $target['target'] === $actor->getDailyTarget());
             foreach (User::allMarketingChannels() as $otherChannel) {
                 $peer = $this->leader($team, $otherChannel);
                 $this->prepare($peer, [$contact->id])->assertConflict();
-                $this->actingAs($peer)->get(route('dashboard'))->assertOk()
+                $this->actingAs($peer)->get(route('leader.dashboard.legacy'))->assertOk()
                     ->assertViewHas('mainTargetData', fn ($target) => $target['contacted'] === 0);
             }
         }
@@ -189,7 +189,7 @@ class TeamContactCopyTest extends TestCase
         $this->assertFalse($contact->fresh()->is_contacted); // Original evidence is not rewritten.
         $this->prepare($actor, [$contact->id])->assertConflict();
         $this->actingAs($actor)->get(route('leader.contacts.index', ['status' => 'contacted']))->assertOk()->assertSee('Perlu tinjauan status lama');
-        $this->get(route('dashboard'))->assertOk()->assertViewHas('mainTargetData', fn ($target) => $target['contacted'] === 0);
+        $this->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('mainTargetData', fn ($target) => $target['contacted'] === 0);
         $this->artisan('contacts:archive-monthly', ['--period' => Contact::activePeriodKey()])->assertSuccessful();
         $this->assertDatabaseCount('contact_channel_histories', 2);
         $this->assertDatabaseHas('contact_channel_histories', ['contact_id' => null, 'original_contact_id' => $contact->id, 'marketing_channel' => 'topmatch', 'is_contacted' => true]);
@@ -231,7 +231,7 @@ class TeamContactCopyTest extends TestCase
             $id = $this->prepare($who, [$row->id])->assertOk()->json('batch_id');
             $this->complete($who, $id)->assertOk();
         }
-        $this->actingAs($actor)->get(route('dashboard'))->assertOk()->assertViewHas('stats', fn ($s) => $s['contacts'] === 1 && $s['contacted'] === 1);
+        $this->actingAs($actor)->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('stats', fn ($s) => $s['contacts'] === 1 && $s['contacted'] === 1);
         $csv = $this->get(route('leader.contacts.export', ['status' => 'all']))->assertOk()->streamedContent();
         $this->assertStringContainsString($contact->contact_name, $csv);
         $this->assertStringNotContainsString($outside->contact_name, $csv);
@@ -327,7 +327,7 @@ class TeamContactCopyTest extends TestCase
         $copiedAt = now()->toIso8601String();
         $this->travel(20)->seconds();
         $this->actingAs($actor)->postJson(route('leader.contacts.copy.complete', $batch), ['copied_at' => $copiedAt, 'attempt_id' => $attemptId])->assertOk();
-        $this->get(route('dashboard'))->assertOk()->assertViewHas('mainTargetData', fn ($target) => $target['contacted'] === 0);
+        $this->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('mainTargetData', fn ($target) => $target['contacted'] === 0);
         $this->assertSame(1, MarketingActivity::whereDate('occurred_at', now()->subDay()->toDateString())->count());
         $this->assertSame('kerja_malam', MarketingActivity::first()->marketing_channel);
     }

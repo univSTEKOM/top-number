@@ -118,7 +118,12 @@ class User extends Authenticatable implements FilamentUser
      */
     public function marketingChannelLabel(): string
     {
-        return match ($this->marketing_channel) {
+        return self::channelLabel($this->marketing_channel);
+    }
+
+    public static function channelLabel(?string $channel): string
+    {
+        return match ($channel) {
             self::MARKETING_CHANNEL_TOPMATCH => 'Topmatch',
             self::MARKETING_CHANNEL_KERJA_MALAM => 'Kerja Malam',
             default => 'Toploker',
@@ -130,7 +135,12 @@ class User extends Authenticatable implements FilamentUser
      */
     public function getDailyTarget(): int
     {
-        return match ($this->marketing_channel) {
+        return self::dailyTargetForChannel($this->marketing_channel);
+    }
+
+    public static function dailyTargetForChannel(?string $channel): int
+    {
+        return match ($channel) {
             self::MARKETING_CHANNEL_TOPMATCH => self::TARGET_TOPMATCH,
             self::MARKETING_CHANNEL_KERJA_MALAM => self::TARGET_KERJA_MALAM,
             default => self::TARGET_LEADER,
@@ -265,6 +275,7 @@ class User extends Authenticatable implements FilamentUser
         return match ($panel->getId()) {
             'owner' => $this->isOwner(),
             'admin' => $this->isSuperAdmin(),
+            'leader' => $this->isLeader() && $this->hasValidMarketingAssignment(),
             default => false,
         };
     }

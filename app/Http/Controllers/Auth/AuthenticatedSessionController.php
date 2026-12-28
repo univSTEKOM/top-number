@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Filament\Leader\Pages\LeaderDashboard;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use Illuminate\Http\RedirectResponse;
@@ -41,6 +42,10 @@ class AuthenticatedSessionController extends Controller
 
         if ($user?->isSuperAdmin()) {
             return redirect()->intended('/admin');
+        }
+
+        if ($user?->isLeader()) {
+            return redirect()->intended(LeaderDashboard::getUrl(panel: 'leader'));
         }
 
         return redirect()->intended(route('dashboard', absolute: false));

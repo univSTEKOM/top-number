@@ -59,6 +59,7 @@ Route::middleware(['auth', 'role:leader', EnsureMarketingAssignment::class])
     ->prefix('leader')
     ->name('leader.')
     ->group(function (): void {
+        Route::get('/dashboard-blade', [DashboardController::class, 'legacy'])->name('dashboard.legacy');
         Route::get('/contacts', [LeaderContactController::class, 'index'])->name('contacts.index');
         Route::get('/contacts/copy/{batch}/state', [ContactCopyController::class, 'state'])->whereUuid('batch')->middleware('throttle:copy-complete')->name('contacts.copy.state');
         Route::post('/contacts/copy/prepare', [ContactCopyController::class, 'prepare'])->middleware('throttle:copy-prepare')->name('contacts.copy.prepare');

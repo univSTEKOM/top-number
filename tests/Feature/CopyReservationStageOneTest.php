@@ -159,7 +159,7 @@ class CopyReservationStageOneTest extends TestCase
         $this->assertNotNull(DB::table('team_contact_claims')->where('batch_id', $batch)->value('completed_at'));
         $this->assertSame(0, MarketingActivity::where('source', 'clipboard_copy')->count());
         $this->assertDatabaseHas('marketing_activities', ['source' => 'administrative_hold', 'actor_id' => $admin->id, 'batch_id' => $batch]);
-        $this->actingAs($user)->get(route('dashboard'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 0 && $data['target'] === 200);
+        $this->actingAs($user)->get(route('leader.dashboard.legacy'))->assertOk()->assertViewHas('mainTargetData', fn ($data) => $data['contacted'] === 0 && $data['target'] === 200);
         foreach (['admin_held', 'admin_resumed', 'admin_consumed'] as $event) {
             $this->assertDatabaseHas('copy_batch_events', ['batch_id' => $batch, 'actor_id' => $admin->id, 'event' => $event]);
         }

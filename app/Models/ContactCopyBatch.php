@@ -48,4 +48,10 @@ class ContactCopyBatch extends Model
     {
         return $query->whereIn('status', ['prepared', 'review']);
     }
+
+    public function scopePendingForLeader($query, User $user)
+    {
+        return $query->where('user_id', $user->id)->where('team_id', $user->stockTeamId() ?? 0)
+            ->unresolved()->with('items')->orderBy('created_at');
+    }
 }

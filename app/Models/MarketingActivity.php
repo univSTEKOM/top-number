@@ -58,6 +58,18 @@ class MarketingActivity extends Model
         return ($this->actor_name ?: 'Pelaku tidak diketahui').' (#'.($this->actor_id ?? $this->user_id ?? 'aktivitas '.$this->id).')';
     }
 
+    public function visiblePhoneFor(User $user): string
+    {
+        return $user->isSuperAdmin() || ((int) $this->user_id === (int) $user->id && $this->source === 'clipboard_copy')
+            ? $this->phone : '****'.substr($this->phone, -4);
+    }
+
+    public function scopeClipboardByLeader(Builder $query, User $user): Builder
+    {
+        return $query->where('team_id', $user->stockTeamId())
+            ->where('user_id', $user->id)->where('source', 'clipboard_copy');
+    }
+
     protected function casts(): array
     {
         return ['occurred_at' => 'datetime', 'is_contacted' => 'boolean', 'review_required' => 'boolean', 'legacy_evidence' => 'array'];

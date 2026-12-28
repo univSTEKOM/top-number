@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Leader\Pages\LeaderProfile;
 use App\Http\Requests\ProfileUpdateRequest;
 use App\Models\ContactCopyBatch;
 use App\Models\User;
@@ -38,7 +39,11 @@ class ProfileController extends Controller
 
         $request->user()->save();
 
-        return Redirect::route('profile.edit')->with('status', 'profile-updated');
+        $url = $request->query('panel') === 'leader' && LeaderProfile::canAccess()
+            ? LeaderProfile::getUrl(panel: 'leader')
+            : route('profile.edit');
+
+        return Redirect::to($url)->with('status', 'profile-updated');
     }
 
     /**

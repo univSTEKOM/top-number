@@ -1,9 +1,12 @@
 @php
+    $isLeader = Auth::user()->isLeader();
+    $dashboardUrl = route($isLeader ? 'filament.leader.pages.dashboard' : 'dashboard');
+    $profileUrl = route($isLeader ? 'filament.leader.pages.profil' : 'profile.edit');
     $mainItems = [
         [
             'label' => 'Dashboard',
-            'href' => route('dashboard'),
-            'active' => request()->routeIs('dashboard'),
+            'href' => $dashboardUrl,
+            'active' => request()->routeIs('dashboard', 'leader.dashboard.legacy'),
             'icon' => 'dashboard',
         ],
     ];
@@ -47,34 +50,34 @@
         $moduleItems[] = ['label' => 'Reservasi Copy', 'href' => route('superadmin.copy-batches.index'), 'active' => request()->routeIs('superadmin.copy-batches.*'), 'icon' => 'history'];
     }
 
-    if (Auth::user()->isLeader()) {
+    if ($isLeader) {
         $moduleItems[] = [
             'label' => 'Rekap Nomor',
-            'href' => route('leader.contacts.index'),
+            'href' => route('filament.leader.pages.stok'),
             'active' => request()->routeIs('leader.contacts.*'),
             'icon' => 'list',
         ];
         $moduleItems[] = [
             'label' => 'History',
-            'href' => route('leader.history.index'),
+            'href' => route('filament.leader.pages.arsip'),
             'active' => request()->routeIs('leader.history.*'),
             'icon' => 'history',
         ];
         if (Auth::user()->stockTeamId()) {
             $moduleItems[] = [
                 'label' => 'Permintaan Nomor',
-                'href' => route('leader.requests.index'),
+                'href' => route('filament.leader.pages.permintaan'),
                 'active' => request()->routeIs('leader.requests.*'),
                 'icon' => 'request',
             ];
         }
     }
 
-    if (Auth::user()->isLeader() || Auth::user()->isSuperAdmin()) {
+    if ($isLeader || Auth::user()->isSuperAdmin()) {
         $prefix = Auth::user()->isSuperAdmin() ? 'superadmin' : 'leader';
         $moduleItems[] = [
             'label' => 'Aktivitas Marketing',
-            'href' => route($prefix.'.activities.index'),
+            'href' => route($isLeader ? 'filament.leader.pages.aktivitas' : 'superadmin.activities.index'),
             'active' => request()->routeIs($prefix.'.activities.*'),
             'icon' => 'history',
         ];
@@ -101,7 +104,7 @@
     :class="sidebarCollapsed ? 'lg:w-24' : 'lg:w-72'"
 >
     <div class="mb-4 flex items-center justify-between px-3">
-        <a href="{{ route('dashboard') }}" class="inline-flex items-center gap-3">
+        <a href="{{ $dashboardUrl }}" class="inline-flex items-center gap-3">
             <x-application-logo class="block h-8 w-auto fill-current text-blue-600" />
             <p x-show="!sidebarCollapsed" class="text-xl font-bold uppercase tracking-tight text-blue-600">Rekap Nomor</p>
         </a>
@@ -206,7 +209,7 @@
         <p class="text-sm font-semibold text-slate-800">{{ Auth::user()->name }}</p>
         <p class="mb-3 text-xs text-slate-500">{{ Auth::user()->email }}</p>
         <div class="space-y-2">
-            <a href="{{ route('profile.edit') }}" class="btn-subtle w-full text-sm">Profile</a>
+            <a href="{{ $profileUrl }}" class="btn-subtle w-full text-sm">Profile</a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
                 <button type="submit" class="btn-main w-full text-sm">Log Out</button>
@@ -215,7 +218,7 @@
     </div>
 
     <div x-show="sidebarCollapsed" class="mt-4 flex flex-col items-center gap-2">
-        <a href="{{ route('profile.edit') }}" class="sidebar-link w-full justify-center px-2" title="Profile">
+        <a href="{{ $profileUrl }}" class="sidebar-link w-full justify-center px-2" title="Profile">
             <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M20 21a8 8 0 0 0-16 0"></path>
                 <circle cx="12" cy="7" r="4"></circle>
@@ -247,7 +250,7 @@
     class="fixed inset-y-0 left-0 z-[120] w-72 border-r border-slate-200 bg-white px-3 py-6 shadow-2xl lg:hidden"
 >
     <div class="mb-5 flex items-center justify-between px-3">
-        <a href="{{ route('dashboard') }}" class="inline-flex items-center gap-2" @click="sidebarOpen = false">
+        <a href="{{ $dashboardUrl }}" class="inline-flex items-center gap-2" @click="sidebarOpen = false">
             <x-application-logo class="block h-8 w-auto fill-current text-blue-600" />
             <span class="text-sm font-bold uppercase text-blue-600">Rekap Nomor</span>
         </a>

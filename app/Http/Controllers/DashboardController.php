@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Filament\Leader\Pages\LeaderDashboard;
 use App\Services\DashboardRecapService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -19,6 +20,16 @@ class DashboardController extends Controller
             return redirect('/owner');
         }
 
+        if ($user->isLeader()) {
+            return redirect(LeaderDashboard::getUrl(panel: 'leader'));
+        }
+
+        return $this->legacy($request);
+    }
+
+    public function legacy(Request $request): View
+    {
+        $user = $request->user();
         $dashboardData = $this->dashboardRecapService->getDashboardData($user, $request);
 
         return view('dashboard', array_merge(['user' => $user], $dashboardData));

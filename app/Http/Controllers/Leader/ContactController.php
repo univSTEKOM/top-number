@@ -6,10 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Contact;
 use App\Models\ContactCopyBatch;
 use App\Models\MarketingActivity;
-use App\Models\User;
+use App\Services\ActivitySummaryService;
 use App\Services\ContactFilter;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,44 +19,25 @@ class ContactController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        [$query, $filters, $uiFilters, $selectedSubLeaderId] = $this->filteredContacts($request);
-        $subLeaders = $this->assistants($user)->withCount([
-            'contactsEntered as contacts_entered_count' => function (Builder $q) use ($user, $filters, $uiFilters): void {
-                $q->activeTeamStock($user);
-                ContactFilter::applyDateFilter($q, $filters);
-                ContactFilter::applyListFilters($q, $uiFilters, false);
-            },
-        ])->orderBy('name')->get();
-        $monthly = MarketingActivity::where('team_id', $user->stockTeamId() ?? 0)
-            ->where('is_contacted', true)->whereNotNull('occurred_at')
-            ->selectRaw('SUBSTR(occurred_at, 1, 7) AS month_key')
-            ->selectRaw('COUNT(CASE WHEN source = ? THEN 1 END) AS confirmed_count', ['clipboard_copy'])
-            ->selectRaw('COUNT(CASE WHEN source = ? THEN 1 END) AS legacy_count', ['legacy_status'])
-            ->groupBy('month_key')->orderBy('month_key')->toBase()->get()
-            ->map(fn ($month) => [
-                'label' => $month->month_key,
-                'count' => (int) $month->confirmed_count,
-                'legacy' => (int) $month->legacy_count,
-            ]);
+        [$query, $filters, $uiFilters, $selectedSubLeaderId] = ContactFilter::leaderStock($request);
 
         return view('leader.contacts.index', [
             'contacts' => $query->with(['subLeader:id,name', 'inputBy:id,name', 'contactChannelHistories'])
                 ->latest('contacts.created_at')->paginate($uiFilters['per_page'])->withQueryString(),
-            'subLeaders' => $subLeaders,
+            'subLeaders' => ContactFilter::stockAssistantOptions($user, $filters, $uiFilters),
             'cityOptions' => Contact::activeTeamStock($user)->whereNotNull('city')->distinct()->orderBy('city')->pluck('city'),
             'filters' => $filters,
             'uiFilters' => $uiFilters,
             'selectedSubLeaderId' => $selectedSubLeaderId,
             'channelLabel' => $user->marketingChannelLabel(),
-            'monthlyContactedData' => $monthly,
-            'pendingBatches' => ContactCopyBatch::where('user_id', $user->id)->where('team_id', $user->stockTeamId() ?? 0)
-                ->unresolved()->with('items')->orderBy('created_at')->get(),
+            'monthlyContactedData' => app(ActivitySummaryService::class)->teamByMonth($user->stockTeamId() ?? 0),
+            'pendingBatches' => ContactCopyBatch::pendingForLeader($user)->get(),
         ]);
     }
 
     public function export(Request $request): StreamedResponse
     {
-        [$query] = $this->filteredContacts($request);
+        [$query] = ContactFilter::leaderStock($request);
 
         return response()->streamDownload(function () use ($query): void {
             $handle = fopen('php://output', 'w');
@@ -82,8 +62,8 @@ class ContactController extends Controller
     {
         $user = auth()->user();
         abort_unless(Contact::activeTeamStock($user)->whereKey($contact->id)->exists(), 404);
-        abort_unless(MarketingActivity::where('original_contact_id', $contact->id)->where('team_id', $user->stockTeamId())
-            ->where('user_id', $user->id)->where('source', 'clipboard_copy')->exists(), 409, 'Copy dan catat nomor terlebih dahulu.');
+        abort_unless(MarketingActivity::clipboardByLeader($user)->where('original_contact_id', $contact->id)->exists(),
+            409, 'Copy dan catat nomor terlebih dahulu.');
 
         return redirect()->away($contact->whatsapp_url);
     }
@@ -102,37 +82,5 @@ class ContactController extends Controller
         abort_unless(Contact::activeTeamStock($request->user())->whereIn('contacts.id', $data['contact_ids'])->count() === count($data['contact_ids']), 404);
 
         return response()->json(['ok' => false, 'message' => 'Gunakan alur copy terkonfirmasi.'], 409);
-    }
-
-    private function filteredContacts(Request $request): array
-    {
-        $filters = ContactFilter::resolveDateFilter($request);
-        $uiFilters = ContactFilter::resolveUiFilters($request);
-        $selected = $request->integer('sub_leader_id') ?: null;
-        if ($selected && ! $this->assistants($request->user())->whereKey($selected)->exists()) {
-            $selected = null;
-        }
-        $query = Contact::activeTeamStock($request->user())->withSharedStatus();
-        ContactFilter::applyDateFilter($query, $filters);
-        ContactFilter::applyListFilters($query, $uiFilters, false);
-        if ($selected) {
-            $query->where('sub_leader_id', $selected);
-        }
-
-        return [$query, $filters, $uiFilters, $selected];
-    }
-
-    private function assistants(User $user): Builder
-    {
-        return User::where('role', User::ROLE_SUB_LEADER)->where(function (Builder $q) use ($user): void {
-            if (! $user->stockTeamId()) {
-                $q->whereRaw('1 = 0');
-
-                return;
-            }
-            $q->whereHas('teams', fn ($q) => $q->where('teams.id', $user->stockTeamId()))
-                ->orWhere(fn ($q) => $q->whereDoesntHave('teams')->where('team_id', $user->stockTeamId()))
-                ->orWhereHas('contactsEntered', fn ($q) => $q->activeTeamStock($user));
-        });
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -59,6 +60,17 @@ class NumberRequest extends Model
             && (int) $user->team_id === (int) $this->recipient_team_id
             && (int) $this->requester_team_id !== (int) $this->recipient_team_id
             && (int) $user->id !== (int) $this->requester_id;
+    }
+
+    public function scopeForLeader(Builder $query, User $user): Builder
+    {
+        return $query->where(function (Builder $query) use ($user): void {
+            $query->where('requester_id', $user->id);
+            if ($user->team_id) {
+                $query->orWhere('requester_team_id', $user->team_id)
+                    ->orWhere('recipient_team_id', $user->team_id);
+            }
+        });
     }
 
     public function logs(): HasMany
